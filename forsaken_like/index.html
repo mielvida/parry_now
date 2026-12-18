@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>포새이큰 라이크</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;background:#0b0b10;overflow:hidden;font-family:'Malgun Gothic',sans-serif;color:#fff;user-select:none}
+canvas{display:block}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(#2a1018,#08080c);z-index:5}
+#menu h1{margin:0 0 4px;font-size:42px;letter-spacing:2px;color:#e33;text-shadow:0 0 18px #a11}
+#menu p{margin:0 0 8px;color:#bbb;font-size:14px;text-align:center;line-height:1.6}
+#menu input,#menu button{font:700 16px 'Malgun Gothic',sans-serif;padding:10px 14px;border-radius:8px;border:1px solid #444;background:#1a1a22;color:#fff}
+#menu button{cursor:pointer;background:#a11;border-color:#d33}
+#menu button.alt{background:#224;border-color:#55a}
+#menu button.dim{background:#222;border-color:#555}
+#menu .row{display:flex;gap:8px}
+#msg{min-height:20px;color:#fc6;font-size:14px}
+#hud{position:fixed;inset:0;pointer-events:none;display:none;z-index:3}
+#role{position:absolute;left:16px;top:14px;font-weight:700;font-size:16px;text-shadow:0 1px 4px #000;line-height:1.6}
+#code{position:absolute;left:50%;top:14px;transform:translateX(-50%);font-weight:700;font-size:15px;background:#0008;padding:6px 14px;border-radius:14px}
+#bars{position:absolute;left:16px;bottom:16px;width:260px}
+.bar{height:14px;background:#0009;border:1px solid #fff3;border-radius:7px;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:100%}
+#hp i{background:linear-gradient(#e33,#a11)}
+#st i{background:linear-gradient(#fd4,#c90)}
+#flash{position:absolute;inset:0;background:radial-gradient(transparent 40%,#f00 130%);opacity:0;transition:opacity .35s}
+#hitm{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font:900 34px 'Malgun Gothic';color:#f44;text-shadow:0 0 10px #000;opacity:0;transition:opacity .25s}
+#note{position:absolute;left:50%;top:62%;transform:translateX(-50%);font-size:20px;font-weight:700;text-shadow:0 2px 6px #000;text-align:center;white-space:pre-line}
+#dot{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff8}
+#skill{position:absolute;right:16px;bottom:16px;font-weight:700;text-shadow:0 1px 4px #000;text-align:right;line-height:1.7}
+</style>
+</head>
+<body>
+<div id="menu">
+  <h1>포새이큰 라이크</h1>
+  <p>혼자서는 킬러로 연습하고, 친구가 방 코드로 들어오면 같이 해요.<br>방장은 항상 킬러 · 친구는 생존자</p>
+  <input id="pname" maxlength="10" placeholder="이름" value="">
+  <div class="row"><button id="bCreate">🔪 방 만들기 (킬러로 시작)</button><button id="bSolo" class="dim">혼자 연습</button></div>
+  <div class="row"><input id="joinCode" maxlength="6" placeholder="방 코드 6자리" style="width:140px;text-transform:uppercase"><button id="bJoin" class="alt">🏃 생존자로 들어가기</button></div>
+  <div id="msg"></div>
+</div>
+<div id="hud">
+  <div id="role"></div><div id="code"></div><div id="dot"></div>
+  <div id="bars"><div class="bar" id="hp"><i></i></div><div class="bar" id="st"><i></i></div></div>
+  <div id="skill"></div>
+  <div id="flash"></div><div id="hitm">HIT!</div><div id="note"></div>
+</div>
+<script src="three.min.js"></script>
+<script src="peerjs.min.js"></script>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const angLerp = (a, b, k) => { let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; return a + d * k; };
+
+// ---------- 장면 ----------
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#0a0a10'); scene.fog = new THREE.Fog('#0a0a10', 12, 62);
+const cam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 200);
+const ren = new THREE.WebGLRenderer({ antialias: true }); ren.setSize(innerWidth, innerHeight); ren.setPixelRatio(Math.min(devicePixelRatio, 2)); document.body.appendChild(ren.domElement);
+addEventListener('resize', () => { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); ren.setSize(innerWidth, innerHeight); });
+scene.add(new THREE.HemisphereLight('#8890b0', '#201818', 0.95));
+const sun = new THREE.DirectionalLight('#ffe0c0', 0.6); sun.position.set(20, 40, 10); scene.add(sun);
+[[-20, -20], [20, 20], [-20, 22], [22, -22]].forEach(([x, z]) => { const l = new THREE.PointLight('#ff5030', 0.8, 28); l.position.set(x, 3.2, z); scene.add(l); });
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(82, 82), new THREE.MeshStandardMaterial({ color: '#2a2a32', roughness: 0.95 })); floor.rotation.x = -Math.PI / 2; scene.add(floor);
+const grid = new THREE.GridHelper(80, 40, '#3a3a44', '#2c2c34'); grid.position.y = 0.01; scene.add(grid);
+
+// 벽: [x, z, 반폭x, 반폭z]
+const WALLS = [];
+const addWall = (x, z, hx, hz, h, col) => { WALLS.push({ x, z, hx, hz }); const m = new THREE.Mesh(new THREE.BoxGeometry(hx * 2, h || 4, hz * 2), new THREE.MeshStandardMaterial({ color: col || '#4a3a3a', roughness: 0.9 })); m.position.set(x, (h || 4) / 2, z); scene.add(m); };
+addWall(0, -40.5, 41, 0.5, 5, '#2e2e38'); addWall(0, 40.5, 41, 0.5, 5, '#2e2e38'); addWall(-40.5, 0, 0.5, 41, 5, '#2e2e38'); addWall(40.5, 0, 0.5, 41, 5, '#2e2e38');
+[[-15, -10, 10, 0.5], [15, 10, 10, 0.5], [0, -22, 0.5, 8], [-25, 15, 0.5, 10], [25, -15, 0.5, 10], [0, 20, 6, 0.5], [-8, 5, 0.5, 5], [10, -5, 0.5, 6], [-30, -30, 5, 0.5], [30, 30, 5, 0.5], [-20, 32, 0.5, 5], [20, -32, 0.5, 5]].forEach((w) => addWall(w[0], w[1], w[2], w[3]));
+[[-5, -5], [5, 8], [-18, 5], [18, -12], [-3, 30], [3, -30], [30, -5], [-32, 5]].forEach((p) => addWall(p[0], p[1], 1, 1, 3, '#5a4630'));   // 기둥/상자
+const SPAWNS = [[-33, 0], [33, 0], [0, -34], [0, 34], [-33, -20], [33, 20], [-25, 36], [25, -36]];
+
+function collide(o, r) {
+  for (let it = 0; it < 3; it++) for (const w of WALLS) {
+    const cx = clamp(o.x, w.x - w.hx, w.x + w.hx), cz = clamp(o.z, w.z - w.hz, w.z + w.hz), dx = o.x - cx, dz = o.z - cz, d2 = dx * dx + dz * dz;
+    if (d2 < r * r) { if (d2 > 1e-8) { const d = Math.sqrt(d2), k = (r - d) / d; o.x += dx * k; o.z += dz * k; } else o.x += r; }
+  }
+}
+const inWall = (x, z) => WALLS.some((w) => Math.abs(x - w.x) < w.hx + 0.15 && Math.abs(z - w.z) < w.hz + 0.15);
+
+// ---------- 캐릭터 ----------
+const KILLER_ID = 0, isKiller = (id) => id === KILLER_ID;
+const SCOL = ['#3a7bd5', '#2bb673', '#e0a030', '#9b59b6', '#16a5b5', '#d96a8a'];
+function makeTag(name) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d'); x.font = 'bold 34px sans-serif'; x.textAlign = 'center'; x.lineWidth = 6; x.strokeStyle = '#000'; x.fillStyle = '#fff'; x.strokeText(name, 128, 44); x.fillText(name, 128, 44);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true })); sp.scale.set(2.4, 0.6, 1); return sp;
+}
+function makeChar(col, killer, name) {
+  const g = new THREE.Group(), s = killer ? 1.2 : 1;
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.34 * s, 0.38 * s, 1.1 * s, 12), new THREE.MeshStandardMaterial({ color: col, roughness: 0.7 })); body.position.y = 0.85 * s; g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.26 * s, 12, 10), new THREE.MeshStandardMaterial({ color: killer ? '#d9d0c0' : '#f0cfa8' })); head.position.y = 1.62 * s; g.add(head);
+  g.userData.body = body;
+  if (killer) {
+    const piv = new THREE.Group(); piv.position.set(0.5 * s, 1.15 * s, -0.2);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.6), new THREE.MeshStandardMaterial({ color: '#b8b8c0', metalness: 0.6, roughness: 0.3 })); blade.position.z = -0.8; piv.add(blade); g.add(piv); g.userData.arm = piv;
+  }
+  if (name) { const t = makeTag(name); t.position.y = 2.5 * s; g.add(t); }
+  return g;
+}
+const armAngle = (p) => 1.25 - clamp(p, 0, 1) * 2.1;   // p: 0(치켜듦) → 1(휘두름)
+
+// ---------- 상태 ----------
+const NET = { peer: null, host: false, id: -1, code: '', conns: new Map(), hostConn: null, players: new Map(), nextId: 1 };
+const ME = { x: 0, z: 0, ry: 0, hp: 100, stam: 100, att: 0, hitDone: true, cd: 0, dead: false, deadT: 0, boost: 0, dash: 0, dashCd: 0, exh: 0, mv: 0 };
+const view = { yaw: 0, pitch: 0.38 };
+const keys = {};
+const REM = new Map();            // id -> 다른 플레이어/봇
+const BOTS = [];                  // 방장만: 봇 AI
+let meMesh = null, inGame = false, locked = false, myName = '플레이어', shake = 0, hbT = 0, tAll = 0, offline = false;
+const ATT_T = 0.45;
+
+function ensureRemote(id, name) {
+  let r = REM.get(id); if (r) return r;
+  const bot = id >= 100, nm = name || (NET.players.get(id) || {}).name || (bot ? '봇' : '플레이어');
+  r = { id, name: nm, bot, x: 0, z: 0, ry: 0, tx: 0, tz: 0, try: 0, hp: 100, a: false, d: false, init: false, atk: 0, lx: 0, lz: 0, bob: 0 };
+  r.grp = makeChar(isKiller(id) ? '#a01818' : SCOL[id % SCOL.length], isKiller(id), nm); scene.add(r.grp); REM.set(id, r); return r;
+}
+function dropRemote(id) { const r = REM.get(id); if (!r) return; scene.remove(r.grp); REM.delete(id); const i = BOTS.findIndex((b) => b.id === id); if (i >= 0) BOTS.splice(i, 1); }
+
+// ---------- 소리 ----------
+let AC = null;
+function ac() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
+function tone(f0, f1, dur, vol, type) { const a = ac(); if (!a) return; const o = a.createOscillator(), g = a.createGain(), t = a.currentTime; o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(a.destination); o.start(); o.stop(t + dur + 0.02); }
+function noise(dur, vol, f) { const a = ac(); if (!a) return; const n = Math.floor(a.sampleRate * dur), b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n); const s = a.createBufferSource(), bp = a.createBiquadFilter(), g = a.createGain(); s.buffer = b; bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 0.8; g.gain.value = vol; s.connect(bp); bp.connect(g); g.connect(a.destination); s.start(); }
+const sfx = { swing: () => noise(0.2, 0.35, 1400), hit: () => { tone(150, 40, 0.2, 0.45, 'sawtooth'); noise(0.12, 0.5, 400); }, hurt: () => { tone(220, 60, 0.3, 0.5, 'square'); noise(0.15, 0.4, 300); }, beat: () => { tone(62, 42, 0.13, 0.5); setTimeout(() => tone(58, 40, 0.13, 0.4), 150); }, dash: () => noise(0.3, 0.35, 700) };
+
+// ---------- 네트워크 ----------
+const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }] };
+const peerName = (c) => 'fkl-' + c;
+const mkCode = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += a[Math.floor(Math.random() * a.length)]; return s; };
+function sendAll(m) { if (NET.host) { for (const c of NET.conns.values()) if (c.open) { try { c.send(m); } catch (e) {} } } else if (NET.hostConn && NET.hostConn.open) { try { NET.hostConn.send(m); } catch (e) {} } }
+function relayExcept(id, m) { for (const [k, c] of NET.conns) if (k !== id && c.open) { try { c.send(m); } catch (e) {} } }
+const setMsg = (t) => { $('msg').textContent = t; };
+
+function createRoom() {
+  if (typeof Peer === 'undefined') { setMsg('⚠️ 인터넷 연결이 필요해요 (PeerJS를 못 불러왔어요)'); return; }
+  let tries = 0; setMsg('방을 만드는 중…');
+  const attempt = () => {
+    const code = mkCode(), peer = new Peer(peerName(code), { debug: 0, config: ICE }); NET.peer = peer;
+    peer.on('open', () => { NET.host = true; NET.id = 0; NET.code = code; NET.players.set(0, { id: 0, name: myName }); enterGame(); });
+    peer.on('connection', onGuest);
+    peer.on('error', (e) => { if (e.type === 'unavailable-id' && tries++ < 4) { try { peer.destroy(); } catch (x) {} attempt(); } else if (!inGame) setMsg('⚠️ 방을 못 만들었어요 (' + e.type + ') · 혼자 연습은 인터넷 없이도 돼요'); });
+  };
+  attempt();
+}
+function onGuest(conn) {
+  let pid = -1;
+  conn.on('data', (m) => {
+    if (m.t === 'hello') {
+      pid = NET.nextId++; NET.conns.set(pid, conn); NET.players.set(pid, { id: pid, name: (m.name || '생존자').slice(0, 10) });
+      conn.send({ t: 'welcome', id: pid, players: [...NET.players.values()] }); relayExcept(pid, { t: 'join', p: NET.players.get(pid) });
+      note('🏃 ' + NET.players.get(pid).name + ' 님이 들어왔어요!', 2500); return;
+    }
+    if (pid < 0) return; relayExcept(pid, m); handle(pid, m);
+  });
+  conn.on('close', () => { if (pid >= 0) { const nm = (NET.players.get(pid) || {}).name; NET.conns.delete(pid); NET.players.delete(pid); sendAll({ t: 'leave', id: pid }); dropRemote(pid); note('👋 ' + nm + ' 님이 나갔어요', 2500); } });
+}
+function joinRoom(raw) {
+  const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length !== 6) { setMsg('⚠️ 방 코드는 6자리예요'); return; }
+  if (typeof Peer === 'undefined') { setMsg('⚠️ 인터넷 연결이 필요해요 (PeerJS를 못 불러왔어요)'); return; }
+  setMsg('방을 찾는 중…'); const peer = new Peer({ debug: 0, config: ICE }); NET.peer = peer; let joined = false, done = false;
+  const fail = (t) => { if (done || joined) return; done = true; try { peer.destroy(); } catch (e) {} setMsg(t); };
+  peer.on('open', () => {
+    const conn = peer.connect(peerName(code), { reliable: true }); NET.hostConn = conn;
+    const to = setTimeout(() => fail('⚠️ 방은 찾았는데 방장과 연결이 안 돼요 (인터넷을 확인해 주세요)'), 12000);
+    conn.on('open', () => { clearTimeout(to); conn.send({ t: 'hello', name: myName }); });
+    conn.on('data', (m) => {
+      if (m.t === 'welcome') { joined = true; NET.id = m.id; NET.code = code; NET.players.clear(); m.players.forEach((p) => NET.players.set(p.id, p)); enterGame(); return; }
+      handle(0, m);
+    });
+    conn.on('close', () => { if (joined) { alert('방장과 연결이 끊어졌어요'); location.reload(); } });
+  });
+  peer.on('error', (e) => fail(e.type === 'peer-unavailable' ? '⚠️ 그 코드의 방이 없어요 (방장이 방을 열어 둔 채인지 확인해 주세요)' : '⚠️ 접속 실패 (' + e.type + ')'));
+}
+function handle(from, m) {
+  switch (m.t) {
+    case 'join': NET.players.set(m.p.id, m.p); break;
+    case 'leave': NET.players.delete(m.id); dropRemote(m.id); break;
+    case 's': { if (m.id === NET.id) break; const r = ensureRemote(m.id, m.n); r.tx = m.x; r.tz = m.z; r.try = m.ry; r.hp = m.hp; r.a = !!m.a; r.d = !!m.d; if (!r.init) { r.init = true; r.x = m.x; r.z = m.z; r.ry = m.ry; } break; }
+    case 'hit': if (m.to === NET.id) takeHit(m.dmg); break;
+  }
+}
+
+// ---------- 시작 ----------
+function enterGame() {
+  inGame = true; $('menu').style.display = 'none'; $('hud').style.display = 'block';
+  meMesh = makeChar(isKiller(NET.id) ? '#a01818' : SCOL[NET.id % SCOL.length], isKiller(NET.id), null); scene.add(meMesh);
+  respawnMe();
+  if (NET.host) for (let i = 0; i < 3; i++) addBot(100 + i, '봇 ' + (i + 1));
+  $('role').innerHTML = isKiller(NET.id) ? '🔪 당신은 <span style="color:#f55">킬러</span><br><span style="font-weight:400;font-size:13px">클릭: 공격 · Shift: 돌진 · WASD: 이동</span>' : '🏃 당신은 <span style="color:#6cf">생존자</span><br><span style="font-weight:400;font-size:13px">킬러에게서 도망쳐요 · Shift: 달리기 · WASD: 이동</span>';
+  $('code').textContent = offline ? '🎮 혼자 연습 중' : NET.host ? '방 코드  ' + NET.code + '  (친구에게 알려 주세요)' : '방 ' + NET.code;
+  note('화면을 클릭하면 시작해요', 0);
+  setInterval(netTick, 50); requestAnimationFrame(loop);
+}
+function respawnMe() {
+  const p = isKiller(NET.id) ? [0, 0] : SPAWNS[Math.floor(Math.random() * SPAWNS.length)];
+  ME.x = p[0]; ME.z = p[1]; collide(ME, 0.45); ME.hp = 100; ME.stam = 100; ME.dead = false; ME.att = 0; ME.cd = 0; ME.boost = 0; ME.dash = 0; ME.exh = 0;
+  if (meMesh) meMesh.visible = true; view.yaw = isKiller(NET.id) ? 0 : Math.atan2(ME.x, ME.z);
+}
+let noteTimer = 0;
+function note(t, ms) { $('note').textContent = t; clearTimeout(noteTimer); if (ms) noteTimer = setTimeout(() => { if ($('note').textContent === t) $('note').textContent = ''; }, ms); }
+
+// ---------- 봇 (방장 화면에서 움직여요) ----------
+function farSpawn() { let best = SPAWNS[0], bd = -1; for (const p of SPAWNS) { const d = Math.hypot(p[0] - ME.x, p[1] - ME.z) + Math.random() * 12; if (d > bd) { bd = d; best = p; } } return best; }
+function addBot(id, name) { const p = farSpawn(), b = { id, name, x: p[0], z: p[1], ry: 0, hp: 100, dead: false, deadT: 0, tx: p[0], tz: p[1], wt: 0, side: Math.random() < 0.5 ? 1 : -1, boost: 0, stuck: 0 }; BOTS.push(b); const r = ensureRemote(id, name); r.x = r.tx = b.x; r.z = r.tz = b.z; r.init = true; }
+function botTick(b, dt) {
+  const r = ensureRemote(b.id, b.name);
+  if (b.dead) { b.deadT -= dt; if (b.deadT <= 0) { const p = farSpawn(); b.x = p[0]; b.z = p[1]; b.hp = 100; b.dead = false; } }
+  else {
+    let dx = b.x - ME.x, dz = b.z - ME.z; const d = Math.hypot(dx, dz) || 1; let vx, vz, sp = 3.2;
+    if (d < 22) { sp = d < 10 ? 6.2 : 5; vx = dx / d - dz / d * 0.6 * b.side; vz = dz / d + dx / d * 0.6 * b.side; }
+    else { b.wt -= dt; if (b.wt <= 0 || Math.hypot(b.tx - b.x, b.tz - b.z) < 1.5) { b.tx = rnd(-35, 35); b.tz = rnd(-35, 35); b.wt = rnd(3, 7); } vx = b.tx - b.x; vz = b.tz - b.z; }
+    const l = Math.hypot(vx, vz) || 1; vx /= l; vz /= l; if (b.boost > 0) { b.boost -= dt; sp *= 1.4; }
+    const ox = b.x, oz = b.z; b.x += vx * sp * dt; b.z += vz * sp * dt; collide(b, 0.4);
+    if (Math.hypot(b.x - ox, b.z - oz) < sp * dt * 0.3) { b.stuck += dt; if (b.stuck > 0.4) { b.side = -b.side; b.stuck = 0; b.tx = rnd(-35, 35); b.tz = rnd(-35, 35); } } else b.stuck = 0;
+    b.ry = Math.atan2(-vx, -vz);
+  }
+  r.x = r.tx = b.x; r.z = r.tz = b.z; r.ry = r.try = b.ry; r.hp = b.hp; r.d = b.dead; r.a = false;
+}
+function botHit(b, dmg) { if (b.dead) return; b.hp -= dmg; b.boost = 1.5; if (b.hp <= 0) { b.hp = 0; b.dead = true; b.deadT = 5; note('💀 ' + b.name + ' 처치!', 1200); } }
+
+// ---------- 전투 ----------
+function doHit() {
+  const fx = -Math.sin(ME.ry), fz = -Math.cos(ME.ry); let any = false;
+  for (const r of REM.values()) {
+    if (isKiller(r.id) || r.d || r.hp <= 0) continue;
+    const dx = r.x - ME.x, dz = r.z - ME.z, d = Math.hypot(dx, dz);
+    if (d < 3.4 && (d < 1 || (dx * fx + dz * fz) / d > 0.55)) {
+      any = true; const b = BOTS.find((q) => q.id === r.id);
+      if (b) botHit(b, 34); else sendAll({ t: 'hit', to: r.id, dmg: 34 });
+      r.hp = Math.max(0, r.hp - 34);
+    }
+  }
+  if (any) { sfx.hit(); shake = 0.35; const h = $('hitm'); h.style.transition = 'none'; h.style.opacity = 1; requestAnimationFrame(() => { h.style.transition = 'opacity .25s'; h.style.opacity = 0; }); }
+}
+function takeHit(dmg) {
+  if (ME.dead || isKiller(NET.id)) return;
+  ME.hp -= dmg; ME.boost = 1.5; sfx.hurt(); shake = 0.5;
+  const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 0.9; requestAnimationFrame(() => { f.style.transition = 'opacity .5s'; f.style.opacity = 0; });
+  if (ME.hp <= 0) { ME.hp = 0; ME.dead = true; ME.deadT = 6; meMesh.visible = false; }
+}
+
+// ---------- 입력 ----------
+addEventListener('keydown', (e) => {
+  if (e.target && e.target.tagName === 'INPUT') return;
+  keys[e.code] = true;
+  if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat && inGame && isKiller(NET.id) && !ME.dead && ME.dashCd <= 0) { ME.dash = 0.3; ME.dashCd = 5; sfx.dash(); }
+});
+addEventListener('keyup', (e) => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+ren.domElement.addEventListener('click', () => { if (inGame && !locked) { ac(); try { ren.domElement.requestPointerLock(); } catch (e) {} } });
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === ren.domElement; if (inGame) { if (!locked) note('화면을 클릭하면 계속해요', 0); else if ($('note').textContent.indexOf('클릭') >= 0) note('', 0); } });
+addEventListener('mousemove', (e) => { if (!locked) return; view.yaw -= e.movementX * 0.0025; view.pitch = clamp(view.pitch + e.movementY * 0.002, -0.2, 1.2); });
+addEventListener('mousedown', (e) => { if (e.button === 0 && locked && inGame && isKiller(NET.id) && !ME.dead && ME.cd <= 0) { ME.att = ATT_T; ME.hitDone = false; ME.cd = 1.1; sfx.swing(); } });
+
+// ---------- 매 프레임 ----------
+function moveMe(dt) {
+  if (ME.dead) { ME.deadT -= dt; note('쓰러졌어요… ' + Math.ceil(Math.max(0, ME.deadT)) + '초 뒤 다시 일어나요', 0); if (ME.deadT <= 0) { respawnMe(); note('', 0); } return; }
+  const killer = isKiller(NET.id), s = Math.sin(view.yaw), c = Math.cos(view.yaw);
+  const ix = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), iz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
+  let vx = c * ix + s * iz, vz = -s * ix + c * iz; const l = Math.hypot(vx, vz); if (l > 0) { vx /= l; vz /= l; }
+  let sp = killer ? 6.2 : 5, sprint = false;
+  if (killer) { if (ME.att > 0) sp *= 0.4; if (ME.dash > 0) { ME.dash -= dt; sp = 17; vx = -s; vz = -c; } ME.dashCd = Math.max(0, ME.dashCd - dt); ME.cd = Math.max(0, ME.cd - dt); }
+  else { sprint = (keys.ShiftLeft || keys.ShiftRight) && l > 0 && ME.stam > 0 && ME.exh <= 0; if (sprint) { sp = 8.2; ME.stam = Math.max(0, ME.stam - 28 * dt); if (ME.stam <= 0) ME.exh = 1.2; } else { ME.exh = Math.max(0, ME.exh - dt); ME.stam = Math.min(100, ME.stam + (l > 0 ? 12 : 22) * dt); } }
+  if (ME.boost > 0) { ME.boost -= dt; sp *= 1.35; }
+  const ox = ME.x, oz = ME.z; ME.x += vx * sp * dt; ME.z += vz * sp * dt; collide(ME, 0.45); ME.mv = Math.hypot(ME.x - ox, ME.z - oz) / Math.max(dt, 1e-4);
+  if (killer) ME.ry = angLerp(ME.ry, view.yaw, Math.min(1, dt * 18)); else if (l > 0) ME.ry = angLerp(ME.ry, Math.atan2(-vx, -vz), Math.min(1, dt * 14));
+  if (killer && ME.att > 0) { ME.att -= dt; if (!ME.hitDone && ME.att < ATT_T - 0.18) { ME.hitDone = true; doHit(); } }
+}
+function netTick() {
+  if (!inGame) return;
+  const m = { t: 's', id: NET.id, x: +ME.x.toFixed(2), z: +ME.z.toFixed(2), ry: +ME.ry.toFixed(2), hp: ME.hp, a: ME.att > 0 ? 1 : 0, d: ME.dead ? 1 : 0 }; if (!offline) sendAll(m);
+  if (NET.host && !offline) for (const b of BOTS) { const r = REM.get(b.id); if (r) sendAll({ t: 's', id: b.id, n: b.name, x: +b.x.toFixed(2), z: +b.z.toFixed(2), ry: +b.ry.toFixed(2), hp: b.hp, a: 0, d: b.dead ? 1 : 0 }); }
+}
+function drawChar(g, x, z, ry, attP, moving, t) {
+  g.position.set(x, 0, z); g.rotation.y = ry; if (g.userData.body) g.userData.body.position.y = (g.userData.body.position.y > 0 ? g.userData.body.position.y : 0.85) ;
+  g.children[0].rotation.z = moving ? Math.sin(t * 11) * 0.08 : 0;
+  if (g.userData.arm) g.userData.arm.rotation.x = attP >= 0 ? armAngle(attP) : 0.15;
+}
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop); const dt = Math.min(0.05, (now - last) / 1000); last = now; tAll += dt;
+  if (locked || offline) moveMe(dt); else if (ME.dead) moveMe(dt);
+  for (const b of BOTS) botTick(b, dt);
+  // 남들
+  let alive = ME.dead || isKiller(NET.id) ? 0 : 1, killerDist = 999;
+  for (const r of REM.values()) {
+    if (!(NET.host && r.bot)) { const k = Math.min(1, dt * 12); r.x += (r.tx - r.x) * k; r.z += (r.tz - r.z) * k; r.ry = angLerp(r.ry, r.try, Math.min(1, dt * 12)); }
+    const sp = Math.hypot(r.x - r.lx, r.z - r.lz) / Math.max(dt, 1e-4); r.lx = r.x; r.lz = r.z;
+    r.atk = r.a ? r.atk + dt : 0; r.grp.visible = !r.d;
+    drawChar(r.grp, r.x, r.z, r.ry, r.a ? r.atk / (ATT_T - 0.1) : -1, sp > 0.6, tAll);
+    if (!isKiller(r.id) && !r.d) alive++; if (isKiller(r.id)) killerDist = Math.hypot(r.x - ME.x, r.z - ME.z);
+  }
+  if (meMesh && !ME.dead) drawChar(meMesh, ME.x, ME.z, ME.ry, ME.att > 0 ? 1 - ME.att / ATT_T : -1, ME.mv > 0.6, tAll);
+  // 심장 소리 (생존자: 킬러가 가까울수록 빨라져요)
+  if (!isKiller(NET.id) && !ME.dead && killerDist < 24) { hbT -= dt; if (hbT <= 0) { sfx.beat(); hbT = 0.35 + killerDist / 24 * 0.9; } }
+  // 카메라
+  shake = Math.max(0, shake - dt * 1.6);
+  const cp = Math.cos(view.pitch), sp2 = Math.sin(view.pitch), sy = Math.sin(view.yaw), cy = Math.cos(view.yaw), tx = ME.x, tz = ME.z, ty = 1.5;
+  let D = 4.4; while (D > 1 && inWall(tx + sy * cp * D, tz + cy * cp * D)) D -= 0.5;
+  cam.position.set(clamp(tx + sy * cp * D, -39.5, 39.5) + (Math.random() - 0.5) * shake * 0.5, ty + sp2 * D + 0.3 + (Math.random() - 0.5) * shake * 0.5, clamp(tz + cy * cp * D, -39.5, 39.5)); cam.lookAt(tx, ty, tz);
+  // HUD
+  $('hp').firstElementChild.style.width = ME.hp + '%'; $('st').firstElementChild.style.width = ME.stam + '%'; $('st').style.display = isKiller(NET.id) ? 'none' : 'block'; $('hp').style.display = isKiller(NET.id) ? 'none' : 'block';
+  $('skill').innerHTML = isKiller(NET.id) ? '생존자 ' + alive + '명<br>' + (ME.dashCd > 0 ? '⚡ 돌진 ' + ME.dashCd.toFixed(1) + '초' : '⚡ 돌진 준비됨') : '생존자 ' + alive + '명 (나 포함)';
+  ren.render(scene, cam);
+}
+
+// ---------- 메뉴 ----------
+try { $('pname').value = localStorage.getItem('fklName') || ''; } catch (e) {}
+const getName = () => { myName = ($('pname').value.trim() || '플레이어').slice(0, 10); try { localStorage.setItem('fklName', myName); } catch (e) {} };
+$('bCreate').onclick = () => { getName(); createRoom(); };
+$('bSolo').onclick = () => { getName(); offline = true; NET.host = true; NET.id = 0; NET.code = '-'; NET.players.set(0, { id: 0, name: myName }); enterGame(); };
+$('bJoin').onclick = () => { getName(); joinRoom($('joinCode').value); };
+$('joinCode').onkeydown = (e) => { if (e.key === 'Enter') $('bJoin').onclick(); };
+if (/[?&]solo\b/.test(location.search)) $('bSolo').onclick();
+window.__fk = { ME, REM, BOTS, view, NET };
+</script>
+</body>
+</html>

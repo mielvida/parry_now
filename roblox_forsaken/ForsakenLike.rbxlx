@@ -1,0 +1,540 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+<Item class="Workspace" referent="RBX0"><Properties><string name="Name">Workspace</string></Properties>
+<Item class="Part" referent="RBX1"><Properties><string name="Name">Baseplate</string><bool name="Anchored">true</bool><int name="BrickColor">194</int><CoordinateFrame name="CFrame"><X>0</X><Y>-10</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>512</X><Y>20</Y><Z>512</Z></Vector3></Properties></Item>
+<Item class="SpawnLocation" referent="RBX2"><Properties><string name="Name">SpawnLocation</string><bool name="Anchored">true</bool><bool name="Neutral">true</bool><int name="Duration">0</int><CoordinateFrame name="CFrame"><X>0</X><Y>0.5</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>6</X><Y>1</Y><Z>6</Z></Vector3></Properties></Item>
+</Item>
+<Item class="ServerScriptService" referent="RBX3"><Properties><string name="Name">ServerScriptService</string></Properties>
+<Item class="Script" referent="RBX4"><Properties><string name="Name">GameServer</string><ProtectedString name="Source"><![CDATA[-- 포새이큰 라이크 (로블록스) - 서버 스크립트
+-- 위치: ServerScriptService 안의 "Script" (이름은 GameServer)
+-- 규칙: 먼저 들어온 사람이 킬러, 나머지는 생존자. 킬러가 나가면 다음 사람이 킬러.
+--       혼자 있을 때는 도망 다니는 봇을 때리며 연습할 수 있어요.
+
+local Players = game:GetService("Players")
+local Teams = game:GetService("Teams")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Debris = game:GetService("Debris")
+local RunService = game:GetService("RunService")
+
+local CONFIG = {
+	BotCount = 3,            -- 봇 수 (0이면 봇 없음)
+	GenerateMap = true,      -- true면 베이스플레이트 위에 벽을 자동으로 만들어요
+	MapHalf = 120,           -- 맵 반지름(스터드)
+
+	KillerSpeed = 17,
+	SurvivorSpeed = 14,
+	DashSpeed = 48,
+	DashTime = 0.3,
+	DashCooldown = 5,
+
+	AttackCooldown = 1.1,
+	AttackDelay = 0.18,      -- 휘두르고 이 시간 뒤에 맞아요
+	AttackRange = 9,         -- 스터드
+	AttackDot = 0.5,         -- 앞쪽 각도 (1에 가까울수록 좁아요)
+	Damage = 34,
+	HitBoostTime = 1.5,      -- 맞은 뒤 잠깐 빨라져요
+	RespawnTime = 6,
+	BotRespawnTime = 5,
+}
+
+Players.RespawnTime = CONFIG.RespawnTime
+
+-- ===== 리모트 이벤트 =====
+local function makeRemote(name)
+	local r = ReplicatedStorage:FindFirstChild(name)
+	if not r then
+		r = Instance.new("RemoteEvent")
+		r.Name = name
+		r.Parent = ReplicatedStorage
+	end
+	return r
+end
+local AttackRemote = makeRemote("FK_Attack")      -- 클라 -> 서버: 공격
+local DashRemote = makeRemote("FK_Dash")          -- 클라 -> 서버: 돌진
+local FeedbackRemote = makeRemote("FK_Feedback")  -- 서버 -> 클라: "hit"(킬러가 맞힘) / "hurt"(내가 맞음)
+
+-- ===== 팀 =====
+local killerTeam = Instance.new("Team")
+killerTeam.Name = "킬러"
+killerTeam.TeamColor = BrickColor.new("Bright red")
+killerTeam.AutoAssignable = false
+killerTeam.Parent = Teams
+local survivorTeam = Instance.new("Team")
+survivorTeam.Name = "생존자"
+survivorTeam.TeamColor = BrickColor.new("Bright blue")
+survivorTeam.AutoAssignable = false
+survivorTeam.Parent = Teams
+
+-- ===== 맵 =====
+if CONFIG.GenerateMap then
+	local folder = Instance.new("Folder")
+	folder.Name = "FK_Map"
+	folder.Parent = workspace
+	local rng = Random.new(1234)
+	local H = CONFIG.MapHalf
+	for i = 1, 26 do
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.Material = Enum.Material.Concrete
+		p.Color = Color3.fromRGB(74, 58, 58)
+		local long = rng:NextInteger(18, 46)
+		local horizontal = rng:NextNumber() < 0.5
+		p.Size = horizontal and Vector3.new(long, 14, 2) or Vector3.new(2, 14, long)
+		p.Position = Vector3.new(rng:NextInteger(-H + 15, H - 15), 7, rng:NextInteger(-H + 15, H - 15))
+		if p.Position.Magnitude < 14 then p.Position += Vector3.new(30, 0, 0) end -- 시작 지점은 비워 둬요
+		p.Parent = folder
+	end
+	for i = 1, 14 do
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.Material = Enum.Material.Wood
+		p.Color = Color3.fromRGB(90, 70, 48)
+		p.Size = Vector3.new(5, 5, 5)
+		p.Position = Vector3.new(rng:NextInteger(-H + 10, H - 10), 2.5, rng:NextInteger(-H + 10, H - 10))
+		if p.Position.Magnitude < 14 then p.Position += Vector3.new(0, 0, 30) end
+		p.Parent = folder
+	end
+	-- 바깥 벽
+	for _, d in ipairs({ { 0, -H - 1, H * 2 + 4, 2 }, { 0, H + 1, H * 2 + 4, 2 }, { -H - 1, 0, 2, H * 2 + 4 }, { H + 1, 0, 2, H * 2 + 4 } }) do
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.Color = Color3.fromRGB(46, 46, 56)
+		p.Size = Vector3.new(d[3], 20, d[4])
+		p.Position = Vector3.new(d[1], 10, d[2])
+		p.Parent = folder
+	end
+end
+
+-- ===== 역할 =====
+local killer = nil
+local joinOrder = {}
+
+local function isKiller(plr) return plr ~= nil and plr == killer end
+
+local function makeKnife()
+	local tool = Instance.new("Tool")
+	tool.Name = "칼"
+	tool.CanBeDropped = false
+	tool.RequiresHandle = true
+	local h = Instance.new("Part")
+	h.Name = "Handle"
+	h.Size = Vector3.new(0.3, 0.3, 3.2)
+	h.Material = Enum.Material.Metal
+	h.Color = Color3.fromRGB(190, 190, 200)
+	h.Parent = tool
+	return tool
+end
+
+local function applyRoleLook(plr, char)
+	local hum = char:WaitForChild("Humanoid", 5)
+	local backpack = plr:WaitForChild("Backpack", 5)
+	if not hum or not backpack then return end
+	for _, c in ipairs(char:GetChildren()) do
+		if c.Name == "FK_Highlight" then c:Destroy() end
+	end
+	if isKiller(plr) then
+		hum.WalkSpeed = CONFIG.KillerSpeed
+		hum.DisplayName = "🔪 " .. plr.DisplayName
+		local hl = Instance.new("Highlight")
+		hl.Name = "FK_Highlight"
+		hl.FillTransparency = 1
+		hl.OutlineColor = Color3.fromRGB(255, 40, 40)
+		hl.DepthMode = Enum.HighlightDepthMode.Occluded
+		hl.Parent = char
+		if not backpack:FindFirstChild("칼") and not char:FindFirstChild("칼") then
+			makeKnife().Parent = backpack
+		end
+		task.defer(function()
+			local knife = backpack:FindFirstChild("칼")
+			if knife and hum.Health > 0 then hum:EquipTool(knife) end
+		end)
+	else
+		hum.WalkSpeed = CONFIG.SurvivorSpeed
+		hum.DisplayName = plr.DisplayName
+		local knife = backpack:FindFirstChild("칼") or char:FindFirstChild("칼")
+		if knife then knife:Destroy() end
+	end
+end
+
+local function setRole(plr)
+	plr:SetAttribute("Role", isKiller(plr) and "Killer" or "Survivor")
+	plr.Team = isKiller(plr) and killerTeam or survivorTeam
+end
+
+local function assignKiller(newKiller)
+	killer = newKiller
+	for _, p in ipairs(Players:GetPlayers()) do
+		setRole(p)
+		if p.Character then applyRoleLook(p, p.Character) end
+	end
+end
+
+Players.PlayerAdded:Connect(function(plr)
+	table.insert(joinOrder, plr)
+	if killer == nil then
+		assignKiller(plr)
+	else
+		setRole(plr)
+	end
+	plr.CharacterAdded:Connect(function(char)
+		setRole(plr)
+		applyRoleLook(plr, char)
+	end)
+end)
+
+Players.PlayerRemoving:Connect(function(plr)
+	for i, p in ipairs(joinOrder) do
+		if p == plr then table.remove(joinOrder, i) break end
+	end
+	if killer == plr then
+		killer = nil
+		local nextKiller = joinOrder[1]
+		if nextKiller then assignKiller(nextKiller) end
+	end
+end)
+
+-- 스튜디오에서 이미 들어와 있는 플레이어 처리
+for _, p in ipairs(Players:GetPlayers()) do
+	table.insert(joinOrder, p)
+	if killer == nil then killer = p end
+end
+for _, p in ipairs(Players:GetPlayers()) do
+	setRole(p)
+	p.CharacterAdded:Connect(function(char) setRole(p) applyRoleLook(p, char) end)
+	if p.Character then applyRoleLook(p, p.Character) end
+end
+
+-- ===== 공격 / 돌진 =====
+local lastAttack = {}
+local lastDash = {}
+local botsFolder = Instance.new("Folder")
+botsFolder.Name = "FK_Bots"
+botsFolder.Parent = workspace
+
+local function targetsFor(plr)
+	local list = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= plr and p.Character and not isKiller(p) then table.insert(list, { model = p.Character, player = p }) end
+	end
+	for _, b in ipairs(botsFolder:GetChildren()) do table.insert(list, { model = b }) end
+	return list
+end
+
+local function boost(hum)
+	-- 맞으면 잠깐 빨라져요 (클라이언트 달리기 계산과 함께 쓰려고 속성으로 알려줘요)
+	hum:SetAttribute("Boost", true)
+	task.delay(CONFIG.HitBoostTime, function()
+		if hum.Parent then hum:SetAttribute("Boost", nil) end
+	end)
+end
+
+AttackRemote.OnServerEvent:Connect(function(plr)
+	if not isKiller(plr) then return end
+	local char = plr.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not hum or hum.Health <= 0 or not root then return end
+	local now = os.clock()
+	if lastAttack[plr] and now - lastAttack[plr] < CONFIG.AttackCooldown then return end
+	lastAttack[plr] = now
+
+	task.delay(CONFIG.AttackDelay, function()
+		if not root.Parent or hum.Health <= 0 then return end
+		local look = root.CFrame.LookVector
+		local hitAny = false
+		for _, t in ipairs(targetsFor(plr)) do
+			local th = t.model:FindFirstChildOfClass("Humanoid")
+			local tr = t.model:FindFirstChild("HumanoidRootPart")
+			if th and tr and th.Health > 0 then
+				local d = tr.Position - root.Position
+				local flat = Vector3.new(d.X, 0, d.Z)
+				local dist = flat.Magnitude
+				if dist < CONFIG.AttackRange and (dist < 2 or flat.Unit:Dot(Vector3.new(look.X, 0, look.Z).Unit) > CONFIG.AttackDot) then
+					th:TakeDamage(CONFIG.Damage)
+					boost(th)
+					hitAny = true
+					if t.player then FeedbackRemote:FireClient(t.player, "hurt") end
+				end
+			end
+		end
+		if hitAny then FeedbackRemote:FireClient(plr, "hit") end
+		-- 휘두르는 이펙트
+		local slash = Instance.new("Part")
+		slash.Anchored = true
+		slash.CanCollide = false
+		slash.Material = Enum.Material.Neon
+		slash.Color = Color3.fromRGB(255, 70, 70)
+		slash.Transparency = 0.35
+		slash.Size = Vector3.new(7, 0.2, 6)
+		slash.CFrame = root.CFrame * CFrame.new(0, 0.5, -5)
+		slash.Parent = workspace
+		Debris:AddItem(slash, 0.12)
+	end)
+end)
+
+DashRemote.OnServerEvent:Connect(function(plr)
+	if not isKiller(plr) then return end
+	local char = plr.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then return end
+	local now = os.clock()
+	if lastDash[plr] and now - lastDash[plr] < CONFIG.DashCooldown then return end
+	lastDash[plr] = now
+	hum.WalkSpeed = CONFIG.DashSpeed
+	task.delay(CONFIG.DashTime, function()
+		if hum.Parent then hum.WalkSpeed = CONFIG.KillerSpeed end
+	end)
+end)
+
+Players.PlayerRemoving:Connect(function(plr)
+	lastAttack[plr] = nil
+	lastDash[plr] = nil
+end)
+
+-- ===== 봇 (혼자 연습용) =====
+local function randomSpot()
+	local H = CONFIG.MapHalf - 12
+	return Vector3.new(math.random(-H, H), 6, math.random(-H, H))
+end
+
+local function spawnBot(index)
+	local ok, model = pcall(function()
+		return Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	end)
+	if not ok or not model then
+		warn("[포새이큰] 봇을 만들지 못했어요: ", model)
+		return
+	end
+	model.Name = "봇 " .. index
+	model.Parent = botsFolder
+	model:PivotTo(CFrame.new(randomSpot()))
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	hum.DisplayName = "봇 " .. index
+	hum.WalkSpeed = 10
+	hum.Died:Connect(function()
+		task.delay(CONFIG.BotRespawnTime, function()
+			model:Destroy()
+			spawnBot(index)
+		end)
+	end)
+end
+
+local function killerRoot()
+	if killer and killer.Character then
+		local r = killer.Character:FindFirstChild("HumanoidRootPart")
+		local h = killer.Character:FindFirstChildOfClass("Humanoid")
+		if r and h and h.Health > 0 then return r end
+	end
+	return nil
+end
+
+local wanderTarget = {}
+task.spawn(function()
+	for i = 1, CONFIG.BotCount do spawnBot(i) task.wait(0.3) end
+	while true do
+		task.wait(0.3)
+		local kr = killerRoot()
+		for _, b in ipairs(botsFolder:GetChildren()) do
+			local hum = b:FindFirstChildOfClass("Humanoid")
+			local root = b:FindFirstChild("HumanoidRootPart")
+			if hum and root and hum.Health > 0 then
+				local boosted = hum:GetAttribute("Boost") and 1.4 or 1
+				if kr then
+					local away = root.Position - kr.Position
+					local dist = away.Magnitude
+					if dist < 70 then
+						local dir = (Vector3.new(away.X, 0, away.Z)).Unit
+						-- 옆으로 살짝 꺾어서 벽에 막혀도 돌아가게
+						local side = Vector3.new(-dir.Z, 0, dir.X) * (math.random() < 0.5 and 0.6 or -0.6)
+						local target = root.Position + (dir + side).Unit * 40
+						local H = CONFIG.MapHalf - 6
+						target = Vector3.new(math.clamp(target.X, -H, H), target.Y, math.clamp(target.Z, -H, H))
+						hum.WalkSpeed = (dist < 30 and 19 or 15) * boosted
+						hum:MoveTo(target)
+						continue
+					end
+				end
+				hum.WalkSpeed = 10 * boosted
+				local wt = wanderTarget[b]
+				if not wt or (wt - root.Position).Magnitude < 5 or math.random() < 0.05 then
+					wt = randomSpot()
+					wanderTarget[b] = wt
+				end
+				hum:MoveTo(wt)
+			end
+		end
+	end
+end)
+
+print("[포새이큰] 서버 준비 완료 - 먼저 들어온 사람이 킬러예요")
+]]></ProtectedString></Properties></Item>
+</Item>
+<Item class="StarterPlayer" referent="RBX5"><Properties><string name="Name">StarterPlayer</string></Properties>
+<Item class="StarterPlayerScripts" referent="RBX6"><Properties><string name="Name">StarterPlayerScripts</string></Properties>
+<Item class="LocalScript" referent="RBX7"><Properties><string name="Name">ClientHud</string><ProtectedString name="Source"><![CDATA[-- 포새이큰 라이크 (로블록스) - 클라이언트 스크립트
+-- 위치: StarterPlayer > StarterPlayerScripts 안의 "LocalScript" (이름은 ClientHud)
+-- 하는 일: 역할/체력/스태미나 화면, 생존자 달리기, 킬러 공격(클릭)·돌진(Shift), 맞았을 때 화면 효과
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local AttackRemote = ReplicatedStorage:WaitForChild("FK_Attack")
+local DashRemote = ReplicatedStorage:WaitForChild("FK_Dash")
+local FeedbackRemote = ReplicatedStorage:WaitForChild("FK_Feedback")
+
+local SURVIVOR_SPEED, SPRINT_SPEED = 14, 20
+local KILLER_DASH_CD = 5
+
+-- ===== 화면 =====
+local gui = Instance.new("ScreenGui")
+gui.Name = "FK_Hud"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local function label(text, pos, size, anchor)
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Position = pos
+	l.Size = size
+	l.AnchorPoint = anchor or Vector2.new(0, 0)
+	l.Font = Enum.Font.GothamBold
+	l.TextSize = 20
+	l.TextColor3 = Color3.new(1, 1, 1)
+	l.TextStrokeTransparency = 0.4
+	l.TextXAlignment = Enum.TextXAlignment.Left
+	l.Text = text
+	l.Parent = gui
+	return l
+end
+
+local roleLabel = label("", UDim2.new(0, 16, 0, 12), UDim2.new(0, 460, 0, 60))
+roleLabel.TextYAlignment = Enum.TextYAlignment.Top
+roleLabel.RichText = true
+local skillLabel = label("", UDim2.new(1, -16, 1, -16), UDim2.new(0, 300, 0, 30), Vector2.new(1, 1))
+skillLabel.TextXAlignment = Enum.TextXAlignment.Right
+
+local function bar(color, yOffset)
+	local back = Instance.new("Frame")
+	back.Size = UDim2.new(0, 260, 0, 14)
+	back.Position = UDim2.new(0, 16, 1, yOffset)
+	back.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	back.BackgroundTransparency = 0.45
+	back.BorderSizePixel = 0
+	back.Parent = gui
+	Instance.new("UICorner", back).CornerRadius = UDim.new(0, 7)
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.new(1, 0, 1, 0)
+	fill.BackgroundColor3 = color
+	fill.BorderSizePixel = 0
+	fill.Parent = back
+	Instance.new("UICorner", fill).CornerRadius = UDim.new(0, 7)
+	return back, fill
+end
+local hpBack, hpFill = bar(Color3.fromRGB(220, 50, 50), -50)
+local stBack, stFill = bar(Color3.fromRGB(240, 200, 60), -28)
+
+local flash = Instance.new("Frame")
+flash.Size = UDim2.new(1, 0, 1, 0)
+flash.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+flash.BackgroundTransparency = 1
+flash.BorderSizePixel = 0
+flash.Parent = gui
+
+local hitMark = label("HIT!", UDim2.new(0.5, 0, 0.42, 0), UDim2.new(0, 200, 0, 50), Vector2.new(0.5, 0.5))
+hitMark.TextSize = 36
+hitMark.TextXAlignment = Enum.TextXAlignment.Center
+hitMark.TextColor3 = Color3.fromRGB(255, 70, 70)
+hitMark.TextTransparency = 1
+hitMark.TextStrokeTransparency = 1
+
+-- ===== 상태 =====
+local stamina, exhausted = 100, 0
+local dashReadyAt = 0
+local shake = 0
+
+local function role() return player:GetAttribute("Role") end
+
+local function getHum()
+	local c = player.Character
+	return c and c:FindFirstChildOfClass("Humanoid")
+end
+
+-- ===== 입력 =====
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then return end
+	if role() ~= "Killer" then return end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		AttackRemote:FireServer()
+	elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
+		if os.clock() >= dashReadyAt then
+			dashReadyAt = os.clock() + KILLER_DASH_CD
+			DashRemote:FireServer()
+		end
+	end
+end)
+
+-- ===== 서버가 알려 주는 효과 =====
+FeedbackRemote.OnClientEvent:Connect(function(kind)
+	if kind == "hurt" then
+		flash.BackgroundTransparency = 0.45
+		TweenService:Create(flash, TweenInfo.new(0.5), { BackgroundTransparency = 1 }):Play()
+		shake = 0.5
+	elseif kind == "hit" then
+		hitMark.TextTransparency = 0
+		TweenService:Create(hitMark, TweenInfo.new(0.3), { TextTransparency = 1 }):Play()
+		shake = 0.3
+	end
+end)
+
+-- ===== 매 프레임 =====
+RunService.RenderStepped:Connect(function(dt)
+	local hum = getHum()
+	local r = role()
+	local isKiller = r == "Killer"
+
+	if r == "Killer" then
+		roleLabel.Text = '🔪 당신은 <font color="#ff5555">킬러</font>\n<font size="14">클릭: 공격 · Shift: 돌진</font>'
+	else
+		roleLabel.Text = '🏃 당신은 <font color="#66ccff">생존자</font>\n<font size="14">킬러에게서 도망쳐요 · Shift: 달리기</font>'
+	end
+	hpBack.Visible = not isKiller
+	stBack.Visible = not isKiller
+
+	if hum then
+		hpFill.Size = UDim2.new(math.clamp(hum.Health / hum.MaxHealth, 0, 1), 0, 1, 0)
+		-- 달리기 (생존자만)
+		if not isKiller then
+			local moving = hum.MoveDirection.Magnitude > 0.1
+			local sprinting = moving and UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) and stamina > 0 and exhausted <= 0
+			if sprinting then
+				stamina = math.max(0, stamina - 28 * dt)
+				if stamina <= 0 then exhausted = 1.2 end
+			else
+				exhausted = math.max(0, exhausted - dt)
+				stamina = math.min(100, stamina + (moving and 12 or 22) * dt)
+			end
+			local speed = sprinting and SPRINT_SPEED or SURVIVOR_SPEED
+			if hum:GetAttribute("Boost") then speed = speed * 1.35 end
+			hum.WalkSpeed = speed
+		end
+		-- 카메라 흔들림
+		shake = math.max(0, shake - dt * 1.6)
+		hum.CameraOffset = shake > 0 and Vector3.new((math.random() - 0.5) * shake, (math.random() - 0.5) * shake, 0) or Vector3.zero
+	end
+	stFill.Size = UDim2.new(stamina / 100, 0, 1, 0)
+
+	if isKiller then
+		local left = dashReadyAt - os.clock()
+		skillLabel.Text = left > 0 and string.format("⚡ 돌진 %.1f초", left) or "⚡ 돌진 준비됨"
+	else
+		skillLabel.Text = ""
+	end
+end)
+]]></ProtectedString></Properties></Item>
+</Item>
+</Item>
+</roblox>
