@@ -11,12 +11,21 @@ canvas{display:block}
 #help b{font-size:24px}
 #hint{position:fixed;left:12px;bottom:10px;color:#2a3d50;font-size:13px;background:#fffc;padding:4px 12px;border-radius:12px;z-index:2}
 #dot{position:fixed;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#0007;z-index:1}
+#money{position:fixed;right:14px;top:12px;background:#fffd;color:#1f3a2a;font-weight:700;font-size:18px;padding:6px 14px;border-radius:14px;z-index:2}
+#bag{position:fixed;right:14px;top:56px;max-width:260px;background:#fffc;color:#35453a;font-size:12px;line-height:1.5;padding:6px 12px;border-radius:12px;z-index:2;display:none}
+#bk{position:fixed;right:14px;bottom:44px;min-width:210px;background:#fffe;color:#223;font-size:13px;line-height:1.6;padding:8px 14px;border-radius:14px;z-index:2}
+#bk div{display:flex;justify-content:space-between;gap:14px}#bk .sum{border-top:1px solid #0002;margin-top:4px;padding-top:3px;font-weight:700}
+#prompt{position:fixed;left:50%;top:58%;transform:translateX(-50%);background:#000b;color:#fff;font-size:17px;font-weight:700;padding:8px 20px;border-radius:14px;z-index:2;display:none;white-space:nowrap}
+#toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);background:#2f9e5bf0;color:#fff;font-size:17px;font-weight:700;padding:8px 22px;border-radius:14px;z-index:3;display:none}
+#receipt{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#fffffff2;color:#222;width:300px;padding:18px 22px;border-radius:16px;z-index:4;display:none;box-shadow:0 8px 40px #0005;font-size:14px;line-height:1.7}
+#receipt h3{margin:0 0 8px;text-align:center;font-size:18px;color:#2f9e5b}#receipt div{display:flex;justify-content:space-between}#receipt .tot{border-top:2px dashed #aaa;margin-top:8px;padding-top:6px;font-weight:700}
 </style>
 </head>
 <body>
 <div id="help"><b>🛒 평화마트</b><br>화면을 클릭하면 시작해요<br><span style="font-size:14px;opacity:.85">W A S D 이동 · Shift 달리기 · 마우스로 둘러보기 · Esc 멈춤</span></div>
-<div id="hint">하얀 바닥 시험장 · 평화마트 (물건은 아직 없어요)</div>
+<div id="hint">물건을 쳐다보고 E: 담기 · 진열대 빈자리를 보고 Q: 마지막 물건 놓기 · 계산대 앞에서 E: 계산 (장바구니 최대 10개)</div>
 <div id="dot"></div>
+<div id="money"></div><div id="bag"></div><div id="bk"></div><div id="prompt"></div><div id="toast"></div><div id="receipt"></div>
 <script src="three.min.js"></script>
 <script src="goods.js"></script>
 <script>
@@ -191,8 +200,8 @@ function hangSign(x, z, w, text, sub, bg) {
 }
 [[-14, 5], [-14, -1], [-14, -7]].forEach(([x, z]) => gondola(x, z, 16));
 [[14, 5], [14, -1]].forEach(([x, z]) => gondola(x, z, 16));
-hangSign(-14, 5, 4.2, '빵 · 라면', '과일 · 곡물'); hangSign(-14, -1, 4.2, '음료 · 도시락', '마시고 먹기'); hangSign(-14, -7, 4.2, '식품', '반찬 · 간식');
-hangSign(14, 5, 4.2, '생활용품', '비누 · 우산'); hangSign(14, -1, 4.2, '꽃 · 원예', '꽃과 씨앗');
+hangSign(-14, 5, 4.2, '빵 · 과일', '갓 구운 빵과 사과'); hangSign(-14, -1, 4.2, '라면 · 도시락', '간편 식사'); hangSign(-14, -7, 4.2, '음료 · 물', '시원하게 한 잔');
+hangSign(14, 5, 4.2, '생활용품', '비누 · 우산'); hangSign(14, -1, 4.2, '꽃', '싱싱한 꽃다발');
 
 // 냉장 진열장 (뒷벽)
 const mFridgeIn = M('#e8f6fb', { roughness: 0.5, emissive: '#bfe6f2', emissiveIntensity: 0.55 });
@@ -267,7 +276,193 @@ for (let i = 0; i < 3; i++) { box(0.9, 0.08, 1.6, mMetal, 12 + i * 1.3, 0.12, 12
 // 출입구 안쪽 표지
 box(1.6, 0.5, 0.08, new THREE.MeshBasicMaterial({ color: '#27c46b' }), 0, H - 1.0, IZ - 0.2, null, false);
 
-// ---------- 물건 전시대 (마트 앞 오른쪽 마당 · 마트 안 진열대에는 넣지 않았어요) ----------
+// ---------- 진열대에 물건 채우기 ----------
+// 같은 물건은 한꺼번에 그려요(InstancedMesh). 수천 개를 놓아도 가벼워요.
+const ID2ITEM = {}; GOODS.list.forEach((g) => { ID2ITEM[g.id] = g; });
+const SPACE = { bread: 0.3, milk: 0.12, eggs: 0.34, ramen: 0.15, bento: 0.26, apple: 0.25, soda: 0.12, water: 0.12, meat: 0.27, fish: 0.34, tomato: 0.11, carrot: 0.11, corn: 0.11, soap: 0.11, umbrella: 0.9, flower: 0.32 };
+const spots = {};
+const put = (id, x, y, z, rot) => { (spots[id] = spots[id] || []).push(new THREE.Matrix4().makeRotationY(rot).setPosition(new THREE.Vector3(x, y, z))); };
+function stockGondola(cx, cz, len, plus, minus) {
+  [[plus, 1], [minus, -1]].forEach(([id, s]) => {
+    const sp = SPACE[id], rows = id === 'umbrella' ? [-0.13, 0, 0.13] : [0], n = Math.floor((len - 1.4) / sp), hw = sp * 0.45 + 0.04;
+    for (const y of [0.34, 0.8, 1.26, 1.72]) for (const dz of rows) for (let i = 0; i < n; i++) {
+      const lx = -(n - 1) * sp / 2 + i * sp, m = (lx + len / 2) % 2; if (m < hw || m > 2 - hw) continue;   // 기둥 자리는 비워요
+      put(id, cx + lx, y + 0.025, cz + s * 0.27 + dz, s > 0 ? 0 : Math.PI);
+    }
+  });
+}
+function stockWall(x0, z0, len, rot, ranges) {
+  const c = Math.cos(rot), s = Math.sin(rot);
+  ranges.forEach(([id, a, b]) => {
+    const sp = SPACE[id], n = Math.floor((b - a) / sp), hw = sp * 0.45 + 0.04;
+    for (const y of [0.4, 0.85, 1.3, 1.75, 2.2]) for (let i = 0; i < n; i++) {
+      const lx = a + sp / 2 + i * sp, m = (lx + len / 2) % 2; if (m < hw || m > 2 - hw) continue;
+      put(id, x0 + lx * c + 0.26 * s, y + 0.025, z0 - lx * s + 0.26 * c, rot);
+    }
+  });
+}
+function stockRow(id, cx, y, z, len) { const sp = SPACE[id], n = Math.floor(len / sp); for (let i = 0; i < n; i++) put(id, cx - (n - 1) * sp / 2 + i * sp, y, z, 0); }
+stockGondola(-14, 5, 16, 'bread', 'apple'); stockGondola(-14, -1, 16, 'ramen', 'bento'); stockGondola(-14, -7, 16, 'soda', 'water');
+stockGondola(14, 5, 16, 'soap', 'umbrella'); stockGondola(14, -1, 16, 'flower', 'flower');
+stockWall(IX - 0.1, 3, 16, -Math.PI / 2, [['tomato', -7.4, -2.5], ['carrot', -2.4, 2.4], ['corn', 2.5, 7.4]]);
+stockWall(-IX + 0.1, 0, 20, Math.PI / 2, [['water', -9.6, -3.4], ['soda', -3.3, 3.3], ['ramen', 3.4, 9.6]]);
+for (let i = 0; i < 6; i++) { const id = i < 2 ? 'milk' : i < 4 ? 'eggs' : 'bento', cx = -23.75 + i * 3.9; for (const y of [0.55, 1.0, 1.45, 1.9]) stockRow(id, cx, y + 0.02, -IZ + 0.5, 3.2); }
+for (const dz of [-0.25, 0.25]) { stockRow('meat', 9.5, 1.41, -12.55 + dz, 9.0); stockRow('fish', 21, 1.41, -12.55 + dz, 9.0); }
+
+const STORE = {}, ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+(function buildStock() {
+  for (const id in spots) {
+    const it = ID2ITEM[id], g = GOODS.make(it, true), arr = spots[id], k = it.shelfScale || 1, pre = new THREE.Matrix4();
+    if (id === 'umbrella') pre.makeRotationZ(Math.PI / 2).setPosition(new THREE.Vector3(0.4, 0.045, 0));
+    const preS = pre.clone().multiply(new THREE.Matrix4().makeScale(k, k, k)); g.updateMatrixWorld(true);
+    const ims = [];
+    g.traverse((m) => {
+      if (!m.isMesh) return;
+      const im = new THREE.InstancedMesh(m.geometry, m.material, arr.length), pm = preS.clone().multiply(m.matrixWorld);
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      for (let i = 0; i < arr.length; i++) im.setMatrixAt(i, arr[i].clone().multiply(pm));
+      im.userData.pm = pm; im.frustumCulled = false; scene.add(im); ims.push(im);
+    });
+    const bb = new THREE.Box3().setFromObject(g).applyMatrix4(preS), size = bb.getSize(new THREE.Vector3());
+    STORE[id] = { it, ims, arr, taken: new Array(arr.length).fill(false), r: Math.max(size.x, size.y, size.z) * 0.5, c: bb.getCenter(new THREE.Vector3()) };
+  }
+})();
+function setSpot(id, i, visible) {
+  const S = STORE[id]; S.taken[i] = !visible;
+  for (const im of S.ims) { im.setMatrixAt(i, visible ? S.arr[i].clone().multiply(im.userData.pm) : ZERO); im.instanceMatrix.needsUpdate = true; }
+}
+
+// ---------- 장바구니 · 돈 · 계산 ----------
+const $ = (i) => document.getElementById(i);
+const won = (n) => n.toLocaleString('ko-KR') + '원';
+const MAXB = 10, BASKET = [], BAG = {}, restockQ = [];
+let money = 50000, promptTxt = '', toastT = 0, rcptT = 0;
+scene.add(cam);
+const bsk = new THREE.Group(); bsk.position.set(0.36, -0.4, -0.68); bsk.rotation.set(0.1, -0.35, 0); bsk.scale.setScalar(0.78); cam.add(bsk);
+{
+  const BW = 0.36, BD = 0.25, BH = 0.14;
+  const grid = ctex(128, 64, (g, w, h) => { g.strokeStyle = '#2f9e5b'; g.lineWidth = 6; for (let x = 0; x <= w; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } for (let y = 0; y <= h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } });
+  const wm = new THREE.MeshStandardMaterial({ map: grid, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.6 }), rim = M('#e9ece8', { roughness: 0.5 });
+  const nb = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); bsk.add(b); return b; };
+  nb(BW, 0.012, BD, M('#e3ece6', { roughness: 0.7 }), 0, 0, 0);
+  for (const s of [-1, 1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(BW, BH), wm); f.position.set(0, BH / 2, s * BD / 2); bsk.add(f); const sd = new THREE.Mesh(new THREE.PlaneGeometry(BD, BH), wm); sd.position.set(s * BW / 2, BH / 2, 0); sd.rotation.y = Math.PI / 2; bsk.add(sd); nb(BW + 0.012, 0.012, 0.014, rim, 0, BH, s * BD / 2); nb(0.014, 0.012, BD, rim, s * BW / 2, BH, 0); }
+  const hd = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.007, 8, 24, Math.PI), M('#2f9e5b')); hd.position.set(0, BH, 0); bsk.add(hd);
+}
+const bskItems = new THREE.Group(); bskItems.position.y = 0.01; bsk.add(bskItems);
+const bskVis = [];
+function addVis(id) {
+  const g = GOODS.make(ID2ITEM[id], true), sz = new THREE.Box3().setFromObject(g).getSize(new THREE.Vector3()), s = Math.min(0.7, 0.12 / Math.max(sz.x, sz.z)), k = bskVis.length;
+  g.scale.setScalar(s); g.position.set(-0.13 + (k % 5) * 0.065, 0, -0.055 + Math.floor(k / 5) * 0.11); g.rotation.y = (k * 1.7) % 6.28; bskItems.add(g); bskVis.push(g);
+}
+function toast(t, ms) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; toastT = performance.now() + (ms || 1600); }
+function hud() {
+  $('money').textContent = '💰 ' + won(money);
+  const cnt = {}; let sum = 0; BASKET.forEach((b) => { cnt[b.id] = (cnt[b.id] || 0) + 1; sum += ID2ITEM[b.id].price; });
+  $('bk').innerHTML = '<b>🧺 장바구니 ' + BASKET.length + ' / ' + MAXB + '</b>' + Object.keys(cnt).map((id) => '<div><span>' + ID2ITEM[id].name + ' ×' + cnt[id] + '</span><span>' + won(ID2ITEM[id].price * cnt[id]) + '</span></div>').join('') + '<div class="sum"><span>합계</span><span>' + won(sum) + '</span></div>';
+  const ids = Object.keys(BAG); $('bag').style.display = ids.length ? 'block' : 'none'; $('bag').innerHTML = '🎒 산 물건<br>' + ids.map((id) => ID2ITEM[id].name + ' ' + BAG[id]).join(' · ');
+  return sum;
+}
+let beepC = null;
+function beep(f, d) { try { beepC = beepC || new (window.AudioContext || window.webkitAudioContext)(); const o = beepC.createOscillator(), g = beepC.createGain(), t = beepC.currentTime; o.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.5, t + d); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(beepC.destination); o.start(); o.stop(t + d + 0.02); } catch (e) {} }
+const eye = new THREE.Vector3(), dir = new THREE.Vector3(), tmpV = new THREE.Vector3();
+function pickItem() {
+  cam.getWorldPosition(eye); cam.getWorldDirection(dir);
+  let best = null, bt = 3.4;
+  for (const id in STORE) {
+    const S = STORE[id], rr = (S.r + 0.03) * (S.r + 0.03);
+    for (let i = 0; i < S.arr.length; i++) {
+      if (S.taken[i]) continue; tmpV.copy(S.c).applyMatrix4(S.arr[i]);
+      const dx = tmpV.x - eye.x, dy = tmpV.y - eye.y, dz = tmpV.z - eye.z, t = dx * dir.x + dy * dir.y + dz * dir.z;
+      if (t < 0.2 || t >= bt) continue;
+      if (dx * dx + dy * dy + dz * dz - t * t < rr) { bt = t; best = { id, i, c: tmpV.clone(), r: S.r }; }
+    }
+  }
+  for (const L of LOOSE) {   // 내가 따로 놓은 물건도 집을 수 있어요
+    if (L.gone) continue;
+    const dx = L.c.x - eye.x, dy = L.c.y - eye.y, dz = L.c.z - eye.z, t = dx * dir.x + dy * dir.y + dz * dir.z;
+    if (t < 0.2 || t >= bt) continue;
+    if (dx * dx + dy * dy + dz * dz - t * t < (L.r + 0.03) * (L.r + 0.03)) { bt = t; best = { id: L.id, i: -1, c: L.c.clone(), r: L.r, loose: L }; }
+  }
+  return best;
+}
+const LOOSE = [];   // 내가 놓은 물건들
+const SURF = [];    // 물건을 놓을 수 있는 판 {y, x0, x1, z0, z1}
+{
+  const add = (y, x0, x1, z0, z1) => SURF.push({ y, x0, x1, z0, z1 });
+  [[-14, 5], [-14, -1], [-14, -7], [14, 5], [14, -1]].forEach(([cx, cz]) => { for (const y of [0.34, 0.8, 1.26, 1.72]) for (const s of [-1, 1]) add(y + 0.025, cx - 7.9, cx + 7.9, cz + s * 0.27 - 0.24, cz + s * 0.27 + 0.24); });
+  for (const y of [0.4, 0.85, 1.3, 1.75, 2.2]) { add(y + 0.025, 26.43, 26.87, -4.95, 10.95); add(y + 0.025, -26.87, -26.43, -9.95, 9.95); }
+  for (let i = 0; i < 6; i++) for (const y of [0.55, 1.0, 1.45, 1.9]) add(y + 0.02, -23.75 + i * 3.9 - 1.85, -23.75 + i * 3.9 + 1.85, -16.9, -16.1);
+  [9.5, 21].forEach((cx) => add(1.41, cx - 4.7, cx + 4.7, -13.05, -12.05));
+  [-23, -19, -15, -11].forEach((x) => { add(1.09, x - 0.6, x + 0.6, 8.15, 11.85); add(1.09, x - 0.45, x + 1.65, 11.86, 12.74); });
+}
+function aimSurface() {
+  cam.getWorldPosition(eye); cam.getWorldDirection(dir); if (Math.abs(dir.y) < 0.02) return null;
+  let best = null, bt = 3.4;
+  for (const s of SURF) { const t = (s.y - eye.y) / dir.y; if (t < 0.25 || t >= bt) continue; const x = eye.x + dir.x * t, z = eye.z + dir.z * t; if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1) { bt = t; best = { x, y: s.y, z }; } }
+  return best;
+}
+function spaceFree(h, id) {   // 놓을 자리에 다른 물건이 겹치지 않는지 봐요
+  const me = STORE[id], rN = me.r * 0.8, cy = h.y + me.c.y;
+  for (const k in STORE) { const S = STORE[k]; for (let i = 0; i < S.arr.length; i++) { if (S.taken[i]) continue; tmpV.copy(S.c).applyMatrix4(S.arr[i]); if (Math.abs(tmpV.y - cy) > 0.15) continue; const dx = tmpV.x - h.x, dz = tmpV.z - h.z; if (dx * dx + dz * dz < (rN + S.r * 0.8) * (rN + S.r * 0.8)) return false; } }
+  for (const L of LOOSE) { if (L.gone || Math.abs(L.c.y - cy) > 0.15) continue; const dx = L.c.x - h.x, dz = L.c.z - h.z; if (dx * dx + dz * dz < (rN + L.r * 0.8) * (rN + L.r * 0.8)) return false; }
+  return true;
+}
+function placeLoose(id, h) {
+  const it = ID2ITEM[id], k = it.shelfScale || 1, root = new THREE.Group(), g = GOODS.make(it, true);
+  g.scale.setScalar(k); if (id === 'umbrella') { g.rotation.z = Math.PI / 2; g.position.set(0.4, 0.045, 0); }
+  root.add(g); root.position.set(h.x, h.y, h.z); root.rotation.y = P.yaw; scene.add(root); root.updateMatrixWorld(true);
+  LOOSE.push({ id, g: root, c: STORE[id].c.clone().applyMatrix4(root.matrixWorld), r: STORE[id].r, gone: false });
+}
+const LANES = [-23, -19, -15, -11];
+const nearCheckout = () => LANES.some((x) => Math.hypot(P.x - (x + 0.3), P.z - 10.8) < 3.3);
+const hl = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: '#7dffb0', wireframe: true, transparent: true, opacity: 0.7, depthTest: false })); hl.visible = false; hl.renderOrder = 5; scene.add(hl);
+function take(t) {
+  if (BASKET.length >= MAXB) { toast('장바구니가 가득 찼어요 (' + MAXB + '개) · 계산대에서 계산해 주세요', 2200); beep(200, 0.15); return; }
+  if (t.loose) { scene.remove(t.loose.g); t.loose.gone = true; } else setSpot(t.id, t.i, false);
+  BASKET.push({ id: t.id, i: t.i }); addVis(t.id); hud(); beep(660, 0.1); toast(ID2ITEM[t.id].name + ' 담았어요', 1100);
+}
+function putBack() {
+  const b = BASKET[BASKET.length - 1]; if (!b) { toast('장바구니가 비어 있어요'); return; }
+  const h = aimSurface(), nm = ID2ITEM[b.id].name;
+  if (h) {   // 쳐다보는 판 위에 놓아요
+    if (!spaceFree(h, b.id)) { toast('여기는 자리가 좁아요 · 다른 곳에 놓아 보세요', 1500); beep(200, 0.12); return; }
+    BASKET.pop(); bskItems.remove(bskVis.pop()); placeLoose(b.id, h);
+    if (b.i >= 0) restockQ.push({ id: b.id, i: b.i, t: performance.now() + 120000 });   // 원래 자리는 2분 뒤 다시 채워져요
+    hud(); beep(420, 0.1); toast(nm + ' 여기에 놓았어요', 1100); return;
+  }
+  if (b.i >= 0 && STORE[b.id].taken[b.i]) { BASKET.pop(); setSpot(b.id, b.i, true); bskItems.remove(bskVis.pop()); hud(); beep(420, 0.1); toast(nm + ' 제자리에 돌려놨어요', 1100); return; }
+  toast('놓을 진열대 빈자리를 쳐다보고 Q를 눌러 주세요', 1800);
+}
+function checkout() {
+  if (!BASKET.length) { toast('장바구니가 비어 있어요'); return; }
+  const total = hud(); if (total > money) { toast('돈이 부족해요 (' + won(total - money) + ' 모자라요)', 2200); beep(180, 0.2); return; }
+  const cnt = {}; BASKET.forEach((b) => { cnt[b.id] = (cnt[b.id] || 0) + 1; BAG[b.id] = (BAG[b.id] || 0) + 1; if (b.i >= 0) restockQ.push({ id: b.id, i: b.i, t: performance.now() + 120000 }); });
+  money -= total; BASKET.length = 0; while (bskVis.length) bskItems.remove(bskVis.pop()); hud(); beep(880, 0.25); setTimeout(() => beep(1180, 0.25), 120);
+  const r = $('receipt'); r.innerHTML = '<h3>🧾 영수증 · 평화마트</h3>' + Object.keys(cnt).map((id) => '<div><span>' + ID2ITEM[id].name + ' ×' + cnt[id] + '</span><span>' + won(ID2ITEM[id].price * cnt[id]) + '</span></div>').join('') + '<div class="tot"><span>합계</span><span>' + won(total) + '</span></div><div><span>남은 돈</span><span>' + won(money) + '</span></div><div style="justify-content:center;color:#2f9e5b;margin-top:6px">감사합니다! 🙂</div>';
+  r.style.display = 'block'; rcptT = performance.now() + 7000;
+}
+addEventListener('keydown', (e) => {
+  if (e.repeat) return; if (!locked && !SHOT) return;
+  if (e.code === 'KeyE') { const t = pickItem(); if (t) take(t); else if (nearCheckout()) checkout(); }
+  if (e.code === 'KeyQ') putBack();
+});
+function shopTick() {
+  const now = performance.now(), t = pickItem(); let p = '';
+  if (t) { hl.visible = true; hl.position.copy(t.c); hl.scale.setScalar(t.r + 0.02); p = 'E  담기 · ' + ID2ITEM[t.id].name + ' ' + won(ID2ITEM[t.id].price) + (BASKET.length >= MAXB ? ' (장바구니 가득 참)' : ''); }
+  else {
+    hl.visible = false;
+    if (nearCheckout()) p = BASKET.length ? 'E  계산하기 · 합계 ' + won(hud()) : '계산대예요 · 물건을 담아서 오세요';
+    else if (BASKET.length && aimSurface()) p = 'Q  여기에 놓기 · ' + ID2ITEM[BASKET[BASKET.length - 1].id].name;
+  }
+  if (p !== promptTxt) { promptTxt = p; $('prompt').textContent = p; $('prompt').style.display = p ? 'block' : 'none'; }
+  if (toastT && now > toastT) { toastT = 0; $('toast').style.display = 'none'; }
+  if (rcptT && now > rcptT) { rcptT = 0; $('receipt').style.display = 'none'; }
+  while (restockQ.length && restockQ[0].t < now) { const q = restockQ.shift(); setSpot(q.id, q.i, true); }   // 2분 뒤 산 자리는 다시 채워져요
+}
+hud();
+if (SHOT && Q.get('bk')) { const ids = Object.keys(STORE); for (let n = 0; n < +Q.get('bk'); n++) { const id = ids[(n * 5 + 1) % ids.length]; const i = Math.floor(STORE[id].arr.length / 2) + n; take({ id, i }); } if (Q.get('pay')) { money = 50000; checkout(); } if (Q.get('put')) setTimeout(() => { putBack(); document.documentElement.setAttribute('data-loose', String(LOOSE.length)); document.documentElement.setAttribute('data-bk', String(BASKET.length)); }, 1500); }
+
+// ---------- 물건 전시대 (마트 앞 오른쪽 마당) ----------
 if (window.GOODS) {
   const rows = [GOODS.list.slice(0, 8), GOODS.list.slice(8)], zs = [30.5, 35];
   rows.forEach((list, r) => {
@@ -297,7 +492,7 @@ document.addEventListener('pointerlockchange', () => { locked = document.pointer
 addEventListener('mousemove', (e) => { if (!locked) return; P.yaw -= e.movementX * 0.0022; P.pitch = Math.max(-1.35, Math.min(1.35, P.pitch - e.movementY * 0.0022)); });
 
 const VIEWS = {
-  closed: [0, 1.7, 28, 0, 0.0], goods: [15, 1.7, 41, 0, -0.1], goodsw: [3, 2.2, 42, -0.55, -0.12], mid: [1.2, 1.8, 22.5, -0.08, 0.0], midin: [0.5, 1.8, 13, Math.PI, 0.0], lanes: [-17, 1.7, 15.5, 0, 0.0], spin: [24, 1.7, -3.5, 0, 0.0], leftwall: [-23.8, 1.7, 0, Math.PI / 2, 0.0], back: [0, 1.7, -2, Math.PI, 0.0], corner: [-33, 3.5, 27, -0.64, -0.12], roofc: [-36, 14, 28, -0.7, -0.38], outside: [0, 1.7, 44, 0, 0.0], high: [36, 17, 54, 0.6, -0.21], door: [0, 1.7, 24, 0, 0.0], inside: [0, 1.7, 13, 0, 0.02],
+  closed: [0, 1.7, 28, 0, 0.0], aimput: [-14, 1.7, 1.4, 0, -0.19], aim: [-14, 1.7, 2.2, -0.052, -0.12], aisleA: [-14, 1.7, 2.2, 0, -0.05], aisleB: [-14, 1.7, 2.2, Math.PI, -0.05], aisleC: [-14, 1.7, -4.3, 0, -0.05], rshelf: [14, 1.7, 2.2, 0, -0.05], rshelf2: [14, 1.7, 2.2, Math.PI, -0.05], wallseed: [20, 1.7, 3, -Math.PI / 2, -0.05], goods: [15, 1.7, 41, 0, -0.1], goodsw: [3, 2.2, 42, -0.55, -0.12], mid: [1.2, 1.8, 22.5, -0.08, 0.0], midin: [0.5, 1.8, 13, Math.PI, 0.0], lanes: [-17, 1.7, 15.5, 0, 0.0], spin: [24, 1.7, -3.5, 0, 0.0], leftwall: [-23.8, 1.7, 0, Math.PI / 2, 0.0], back: [0, 1.7, -2, Math.PI, 0.0], corner: [-33, 3.5, 27, -0.64, -0.12], roofc: [-36, 14, 28, -0.7, -0.38], outside: [0, 1.7, 44, 0, 0.0], high: [36, 17, 54, 0.6, -0.21], door: [0, 1.7, 24, 0, 0.0], inside: [0, 1.7, 13, 0, 0.02],
   fridge: [-14, 1.7, -11.4, 0, 0.04], meat: [15, 1.7, -4, 0, 0.04], checkout: [-6, 1.7, 14, Math.PI / 2, 0.0], seeds: [14, 1.7, 3, -Math.PI / 2, 0.0], aisle: [-14, 1.7, 12, 0.0, 0.0], top: [0, 70, 20, 0, -1.5],
 };
 if (SHOT && VIEWS[Q.get('v')]) { const v = VIEWS[Q.get('v')]; P.x = v[0]; P.z = v[2]; P.yaw = v[3]; P.pitch = v[4]; P.y = v[1]; }
@@ -329,11 +524,13 @@ function loop(now) {
   const ease = openT * openT * (3 - 2 * openT);   // 천천히 출발해서 천천히 멈춰요
   for (const d of doors) d.g.position.x = d.x0 + d.sx * 3.0 * ease;
   doorCol.on = ease < 0.6;
-  cam.position.set(P.x, P.y || 1.68, P.z); cam.rotation.set(P.pitch, P.yaw, 0);
+  cam.position.set(P.x, P.y || 1.68, P.z); cam.rotation.set(P.pitch, P.yaw, 0); cam.updateMatrixWorld(true); shopTick();
   ren.render(scene, cam);
 }
 requestAnimationFrame(loop);
-window.__mart = { P, COL };
+window.__mart = { P, COL, STORE, BASKET };
+document.documentElement.setAttribute('data-ready', '1');
+addEventListener('error', (e) => { document.documentElement.setAttribute('data-err', String(e.message)); });
 </script>
 </body>
 </html>

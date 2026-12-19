@@ -7,9 +7,9 @@
   function tex(w, h, fn) { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t; }
   const mesh = (geo, mat, x, y, z, p) => { const m = new THREE.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.castShadow = true; m.receiveShadow = true; if (p) p.add(m); return m; };
   const box = (w, h, d, mat, x, y, z, p) => mesh(new THREE.BoxGeometry(w, h, d), mat, x, y, z, p);
-  const cyl = (rt, rb, h, mat, x, y, z, p, seg, open) => mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 28, 1, !!open), mat, x, y, z, p);
-  const sph = (r, mat, x, y, z, p, sx, sy, sz) => { const m = mesh(new THREE.SphereGeometry(r, 26, 18), mat, x, y, z, p); m.scale.set(sx || 1, sy || 1, sz || 1); return m; };
-  const tor = (R, r, mat, x, y, z, p, arc) => mesh(new THREE.TorusGeometry(R, r, 10, 36, arc || Math.PI * 2), mat, x, y, z, p);
+  const cyl = (rt, rb, h, mat, x, y, z, p, seg, open) => mesh(new THREE.CylinderGeometry(rt, rb, h, LOD ? Math.min(seg || 28, 12) : (seg || 28), 1, !!open), mat, x, y, z, p);
+  const sph = (r, mat, x, y, z, p, sx, sy, sz) => { const m = mesh(new THREE.SphereGeometry(r, LOD ? 10 : 26, LOD ? 7 : 18), mat, x, y, z, p); m.scale.set(sx || 1, sy || 1, sz || 1); return m; };
+  const tor = (R, r, mat, x, y, z, p, arc) => mesh(new THREE.TorusGeometry(R, r, LOD ? 6 : 10, LOD ? 14 : 36, arc || Math.PI * 2), mat, x, y, z, p);
   const noShadow = (m) => { m.castShadow = false; return m; };
   function rrShape(w, h, r) { const s = new THREE.Shape(), x = -w / 2, y = -h / 2; s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s; }
   function rod(a, b, r, mat, p) { const d = new THREE.Vector3().subVectors(b, a), len = d.length(), m = mesh(new THREE.CylinderGeometry(r, r * 1.15, len, 8), mat, 0, 0, 0, p); m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return m; }
@@ -137,9 +137,9 @@
   function water() {
     const g = new THREE.Group();
     const prof = [[0, 0], [0.026, 0], [0.032, 0.008], [0.0335, 0.02], [0.0335, 0.12], [0.031, 0.138], [0.023, 0.158], [0.0145, 0.173], [0.0125, 0.178], [0.0125, 0.19], [0, 0.19]].map((p) => new THREE.Vector2(p[0], p[1]));
-    const bottle = mesh(new THREE.LatheGeometry(prof, 40), GLASS('#cfe8ff', 0.3), 0, 0, 0, g); bottle.castShadow = false;
+    const bottle = mesh(new THREE.LatheGeometry(prof, LOD ? 16 : 40), GLASS('#cfe8ff', 0.3), 0, 0, 0, g); bottle.castShadow = false;
     const wp = [[0, 0.003], [0.024, 0.003], [0.0305, 0.01], [0.0318, 0.02], [0.0318, 0.118], [0.0295, 0.134], [0.0215, 0.152], [0, 0.152]].map((p) => new THREE.Vector2(p[0], p[1]));
-    mesh(new THREE.LatheGeometry(wp, 40), GLASS('#a9d4ff', 0.55), 0, 0, 0, g).castShadow = false;
+    mesh(new THREE.LatheGeometry(wp, LOD ? 16 : 40), GLASS('#a9d4ff', 0.55), 0, 0, 0, g).castShadow = false;
     for (const y of [0.012, 0.03]) { const r = tor(0.0322, 0.0013, GLASS('#d9ecff', 0.5), 0, y, 0, g); r.rotation.x = Math.PI / 2; r.castShadow = false; }
     const lab = tex(1024, 200, (c, w, h) => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h); c.fillStyle = '#2a79c9'; c.fillRect(0, 0, w, h * 0.2); c.fillRect(0, h * 0.8, w, h * 0.2); [256, 768].forEach((x) => { center(c, '물', x, h * 0.5, 100, '#1f5fa6', true); c.fillStyle = '#6fb6ff'; c.beginPath(); c.arc(x - 100, h * 0.5, 22, 0, 6.3); c.fill(); }); });
     lab.wrapS = THREE.RepeatWrapping; lab.offset.x = 0.25;
@@ -265,7 +265,10 @@
     return g;
   }
 
+  let LOD = false;   // true 이면 진열대용 가벼운 모양(면 수를 줄임)으로 만들어요
+
   window.GOODS = {
+    make(item, lod) { LOD = !!lod; try { return item.build(); } finally { LOD = false; } },
     list: [
       { id: 'bread', name: '빵', price: 2000, build: loaf, view: 0.5 },
       { id: 'milk', name: '우유', price: 2500, build: milk, view: 0.5 },
@@ -282,7 +285,7 @@
       { id: 'corn', name: '옥수수 씨앗', price: 3000, build: () => seedPack('corn'), view: 0.4 },
       { id: 'soap', name: '비누', price: 3000, build: soap, view: 0.4 },
       { id: 'umbrella', name: '우산', price: 10000, build: umbrella, view: 1.5, scale: 0.6 },
-      { id: 'flower', name: '꽃', price: 5000, build: flowers, view: 0.95, scale: 0.9 },
+      { id: 'flower', name: '꽃', price: 5000, build: flowers, view: 0.95, scale: 0.9, shelfScale: 0.7 },
     ],
   };
 })();
