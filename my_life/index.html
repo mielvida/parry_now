@@ -9,8 +9,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#d9e6f2;font-family:'M
 canvas{display:block}
 #help{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#000b;color:#fff;padding:22px 32px;border-radius:16px;text-align:center;line-height:1.9;font-size:16px;cursor:pointer;z-index:2}
 #help b{font-size:24px}
-#hint{position:fixed;left:12px;bottom:10px;color:#2a3d50;font-size:13px;background:#fffc;padding:4px 12px;border-radius:12px;z-index:2}
-#dot{position:fixed;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#0007;z-index:1}
+#hint{position:fixed;left:12px;bottom:10px;max-width:52vw;line-height:1.5;color:#2a3d50;font-size:12px;background:#fffc;padding:4px 12px;border-radius:12px;z-index:2}
+#life{position:fixed;left:14px;top:12px;width:236px;background:#fffd;color:#223;font-size:13px;line-height:1.6;padding:8px 12px;border-radius:14px;z-index:2}
+#life .row{display:flex;justify-content:space-between}#life .warn{color:#b3342d;font-weight:700;font-size:12px;margin-top:3px}
+.lbar{position:relative;height:16px;background:#0002;border-radius:8px;overflow:hidden;margin:3px 0}.lbar i{position:absolute;left:0;top:0;bottom:0}.lbar span{position:relative;z-index:1;font-size:11px;padding-left:8px;line-height:16px;color:#111;font-weight:700}
+#vig{position:fixed;top:0;left:0;right:0;bottom:0;width:100vw;height:100vh;pointer-events:none;z-index:2;opacity:0;transition:opacity 1.2s;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 42%,rgba(0,0,0,.92) 100%)}
+#eatbar{position:fixed;left:50%;top:66%;transform:translateX(-50%);width:240px;background:#000b;color:#fff;padding:8px 14px;border-radius:14px;z-index:3;display:none;text-align:center;font-size:14px;font-weight:700}#eatbar div{height:8px;background:#fff3;border-radius:4px;margin-top:6px;overflow:hidden}#eatbar i{display:block;height:100%;width:0;background:#7dffb0}
+#scan{position:fixed;right:20px;top:26%;width:250px;background:#fffffff2;color:#222;padding:12px 18px;border-radius:14px;z-index:4;display:none;box-shadow:0 6px 28px #0004;font-size:13px;line-height:1.65}
+#scan h4{margin:0 0 6px;text-align:center;color:#2f9e5b;font-size:15px}#scan div{display:flex;justify-content:space-between}#scan .tot{border-top:2px dashed #aaa;margin-top:6px;padding-top:4px;font-weight:700}
+#dead{position:fixed;top:0;left:0;right:0;bottom:0;background:#000d;color:#fff;z-index:6;display:none;align-items:center;justify-content:center;flex-direction:column;font-size:28px;font-weight:700;gap:10px}
+#dot{position:fixed;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#0007;z-index:2}
 #money{position:fixed;right:14px;top:12px;background:#fffd;color:#1f3a2a;font-weight:700;font-size:18px;padding:6px 14px;border-radius:14px;z-index:2}
 #bag{position:fixed;right:14px;top:56px;max-width:260px;background:#fffc;color:#35453a;font-size:12px;line-height:1.5;padding:6px 12px;border-radius:12px;z-index:2;display:none}
 #bk{position:fixed;right:14px;bottom:44px;min-width:210px;background:#fffe;color:#223;font-size:13px;line-height:1.6;padding:8px 14px;border-radius:14px;z-index:2}
@@ -23,8 +31,9 @@ canvas{display:block}
 </head>
 <body>
 <div id="help"><b>🛒 평화마트</b><br>화면을 클릭하면 시작해요<br><span style="font-size:14px;opacity:.85">W A S D 이동 · Shift 달리기 · 마우스로 둘러보기 · Esc 멈춤</span></div>
-<div id="hint">물건을 쳐다보고 E: 담기 · 진열대 빈자리를 보고 Q: 마지막 물건 놓기 · 계산대 앞에서 E: 계산 (장바구니 최대 10개)</div>
+<div id="hint">물건을 쳐다보고 E: 담기 · 진열대 빈자리를 보고 Q: 마지막 물건 놓기 · 계산대 앞에서 E: 계산 (최대 10개)<br>Space: 점프 · V: 1인칭/3인칭 · 숫자키 1~7: 산 음식 먹기 · T: 시간 2시간 빨리 가기 (시험용)</div>
 <div id="dot"></div>
+<div id="scan"></div><div id="vig"></div><div id="life"></div><div id="eatbar"><b></b><div><i></i></div></div><div id="dead"><div>😵 굶어서 쓰러졌어요…</div><div style="font-size:16px;font-weight:400">병원에서 깨어나는 중이에요 (병원비가 들어요)</div></div>
 <div id="money"></div><div id="bag"></div><div id="bk"></div><div id="prompt"></div><div id="toast"></div><div id="receipt"></div>
 <script src="three.min.js"></script>
 <script src="goods.js"></script>
@@ -32,6 +41,8 @@ canvas{display:block}
 'use strict';
 const Q = new URLSearchParams(location.search), SHOT = Q.has('v');
 if (SHOT) ['help', 'hint', 'dot'].forEach((i) => { document.getElementById(i).style.display = 'none'; });
+const keys = {};   // 눌린 키
+let locked = false, VIEW3 = SHOT && Q.has('tp');   // 마우스 잠금 여부 / 3인칭 여부
 
 // ---------- 기본 장면 ----------
 const scene = new THREE.Scene();
@@ -47,7 +58,7 @@ ren.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(ren.domElement);
 addEventListener('resize', () => { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); ren.setSize(innerWidth, innerHeight); });
 
-scene.add(new THREE.HemisphereLight('#f4f8ff', '#cfc8ba', 0.6));
+const hemi = new THREE.HemisphereLight('#f4f8ff', '#cfc8ba', 0.6); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff1d8', 0.55);
 sun.position.set(-40, 70, 55); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -65, right: 65, top: 65, bottom: -65, near: 10, far: 220 });
@@ -76,8 +87,8 @@ function signTex(text, sub, bg, fg, w, h) {
   });
 }
 const COL = [];
-const solid = (x, z, hx, hz) => { const c = { x, z, hx, hz, on: true }; COL.push(c); return c; };
-const solidRot = (x, z, hx, hz, rot) => { const s = Math.abs(Math.sin(rot || 0)) > 0.5; return solid(x, z, s ? hz : hx, s ? hx : hz); };
+const solid = (x, z, hx, hz, top) => { const c = { x, z, hx, hz, top: top === undefined ? 99 : top, on: true }; COL.push(c); return c; };   // top: 물건의 높이 (낮으면 올라서거나 뛰어넘을 수 있어요)
+const solidRot = (x, z, hx, hz, rot, top) => { const s = Math.abs(Math.sin(rot || 0)) > 0.5; return solid(x, z, s ? hz : hx, s ? hx : hz, top); };
 
 const mWhite = M('#f6f4ee', { roughness: 0.85 }), mCream = M('#efe9db', { roughness: 0.9 }), mGreen = M('#2f9e5b', { roughness: 0.55 });
 const mDark = M('#2a3a34', { roughness: 0.6 }), mMetal = M('#b4bcc1', { roughness: 0.5, metalness: 0.2 }), mFrame = M('#8a949a', { roughness: 0.5, metalness: 0.2 });
@@ -97,7 +108,7 @@ box(48, 0.2, 0.3, mFrame, 0, 0.1, 39.25);   // 연석
 const IX = 27, IZ = 17, H = 7, T = 0.8;
 const wallZ = IZ + T / 2, wallX = IX + T / 2;
 // 뒷벽
-box(2 * IX + 2 * T, H, T, mCream, 0, H / 2, -wallZ); solid(0, -wallZ, IX + T, T / 2);
+box(2 * IX + 2 * T, H, T, mCream, 0, H / 2, -wallZ); solid(0, -wallZ, IX + T, T / 2).wall = true;
 box(2 * IX + 2 * T + 0.3, 1.1, 0.93, mGreen, 0, 0.55, -17.485);   // 안쪽 면은 벽 속에 숨기고 바깥쪽에만 둘러요 (냉장고 뒷판과 겹쳐 반짝이던 원인)
 // 옆벽 (위쪽에 창문)
 for (const sx of [-1, 1]) {
@@ -106,14 +117,14 @@ for (const sx of [-1, 1]) {
   box(0.88, 1.12, 2 * IZ, mGreen, sx * 27.46, 0.56, 0);
   for (const [pz, pw] of [[-16.7, 0.6], [-8.4, 1.2], [0, 1.2], [8.4, 1.2], [16.7, 0.6]]) box(T, 2, pw, mCream, x, 5.2, pz);   // 끝 기둥은 모서리 벽과 겹치지 않게 짧게
   for (const gz of [-12.6, -4.2, 4.2, 12.6]) { box(0.08, 2, 7.7, mGlass, x, 5.2, gz, null, false); box(0.14, 0.1, 7.7, mFrame, x, 4.25, gz); box(0.14, 0.1, 7.7, mFrame, x, 6.15, gz); }
-  solid(x, 0, T / 2, IZ + T);
+  solid(x, 0, T / 2, IZ + T).wall = true;
 }
 // 앞벽 (유리 쇼윈도 + 자동문)
 const fz = wallZ;
 box(14.8, H, T, mCream, -20.4, H / 2, fz); box(14.8, H, T, mCream, 20.4, H / 2, fz);
 box(24.78, 1.1, 0.93, mGreen, -15.39, 0.55, 17.485); box(24.78, 1.1, 0.93, mGreen, 15.39, 0.55, 17.485);   // 문 자리만 비우고 앞면 전체에 한 줄로
 box(26, H - 4.3, T, mCream, 0, 4.3 + (H - 4.3) / 2, fz);
-solid(-20.4, fz, 7.4, T / 2); solid(20.4, fz, 7.4, T / 2);
+solid(-20.4, fz, 7.4, T / 2).wall = true; solid(20.4, fz, 7.4, T / 2).wall = true;
 for (const sx of [-1, 1]) {
   box(6.9, 0.7, T, mCream, sx * 9.55, 0.35, fz);
   for (let i = 0; i < 3; i++) box(2.3, 3.6, 0.06, mGlass, sx * (6.1 + 1.15 + i * 2.3), 2.5, fz, null, false);
@@ -122,7 +133,7 @@ for (const sx of [-1, 1]) {
   // 자동문이 들어가는 칸막이: 문이 이 안으로 쏙 들어가서 유리와 겹치지 않아요
   box(3.1, 4.3, 0.06, mCream, sx * 4.55, 2.15, fz + 0.37); box(3.1, 4.3, 0.06, mCream, sx * 4.55, 2.15, fz - 0.37);
   box(0.08, 4.3, 0.8, mCream, sx * 6.14, 2.15, fz);
-  solid(sx * 8, fz, 5, T / 2);
+  solid(sx * 8, fz, 5, T / 2).wall = true;
 }
 // 자동문
 const doors = [];
@@ -138,7 +149,7 @@ for (const sx of [-1, 1]) {
 }
 box(6.4, 0.35, 0.3, mFrame, 0, 4.15, fz + 0.1);
 box(0.6, 0.12, 0.08, mDark, 0, 4.15, fz + 0.29); sph(0.03, new THREE.MeshBasicMaterial({ color: '#4cf08a' }), 0, 4.15, fz + 0.34);   // 센서
-const doorCol = solid(0, fz, 3, T / 2);
+const doorCol = solid(0, fz, 3, T / 2); doorCol.wall = true;
 box(5.8, 0.03, 2.2, mRubber, 0, 0.14, IZ + 2.2); box(5.8, 0.03, 2.2, mRubber, 0, 0.04, IZ - 1.4);
 // 지붕, 처마, 옥상 장비
 box(2 * IX + 2 * T + 1.8, 0.5, 2 * IZ + 2 * T + 1.8, mWhite, 0, H + 0.25, 0);
@@ -146,7 +157,7 @@ for (const [w, d, x, z] of [[2 * IX + 4, 0.7, 0, IZ + T + 0.8], [2 * IX + 4, 0.7
 for (const [x, z] of [[-14, -6], [-6, -6], [8, 4], [18, -8]]) { box(3.2, 1.4, 2.4, mMetal, x, H + 1.2, z); cyl(0.9, 0.9, 0.12, mFrame, x, H + 1.95, z, null, 24); }
 // 입구 처마와 기둥, 간판
 box(18, 0.36, 6.2, mWhite, 0, 4.55, IZ + T + 2.9); box(18.2, 0.4, 0.3, mGreen, 0, 4.5, IZ + T + 6.1);
-for (const sx of [-1, 1]) { cyl(0.26, 0.3, 4.6, mWhite, sx * 8.2, 2.3, IZ + T + 5.5); box(0.7, 0.2, 0.7, mFrame, sx * 8.2, 0.1, IZ + T + 5.5); }
+for (const sx of [-1, 1]) { cyl(0.26, 0.3, 4.6, mWhite, sx * 8.2, 2.3, IZ + T + 5.5); box(0.7, 0.2, 0.7, mFrame, sx * 8.2, 0.1, IZ + T + 5.5); solid(sx * 8.2, IZ + T + 5.5, 0.3, 0.3, 4.6); }   // 처마 기둥
 const facadeTex = signTex('평화마트', 'PEACE MART · 매일매일 신선하게', '#2f9e5b', '#ffffff', 1600, 165);
 const sideMat = M('#25834b');
 const facade = new THREE.Mesh(new THREE.BoxGeometry(15, 1.55, 0.3), [sideMat, sideMat, sideMat, sideMat, new THREE.MeshBasicMaterial({ map: facadeTex }), sideMat]);
@@ -154,9 +165,9 @@ facade.position.set(0, 6.1, fz + 0.55); scene.add(facade);
 const sideSign = new THREE.Mesh(new THREE.BoxGeometry(9, 1.4, 0.3), [sideMat, sideMat, sideMat, sideMat, new THREE.MeshBasicMaterial({ map: facadeTex }), sideMat]);
 sideSign.position.set(IX + T + 0.2, 5.4, 0); sideSign.rotation.y = Math.PI / 2; scene.add(sideSign);
 // 볼라드, 화단
-for (const x of [-12, -4, 4, 12]) { cyl(0.16, 0.16, 0.9, M('#f2c230'), x, 0.57, 38.4, null, 12); cyl(0.17, 0.17, 0.12, mDark, x, 0.75, 38.4, null, 12); }
+for (const x of [-12, -4, 4, 12]) { cyl(0.16, 0.16, 0.9, M('#f2c230'), x, 0.57, 38.4, null, 12); cyl(0.17, 0.17, 0.12, mDark, x, 0.75, 38.4, null, 12); solid(x, 38.4, 0.17, 0.17, 0.9); }   // 볼라드
 for (const sx of [-1, 1]) {
-  const px = sx * 12.6, pz = IZ + T + 4;
+  const px = sx * 12.6, pz = IZ + T + 4; solid(px, pz, 1.6, 1.6, 0.8);   // 화단
   box(3.2, 0.7, 3.2, M('#8a8f8c'), px, 0.45, pz); box(2.8, 0.1, 2.8, M('#5a4632', { roughness: 1 }), px, 0.82, pz);
   cyl(0.14, 0.2, 1.8, M('#6b4a2f'), px, 1.7, pz, null, 8);
   sph(1.3, M('#3f9a4f', { roughness: 0.9 }), px, 3.1, pz); sph(0.95, M('#4ea95c', { roughness: 0.9 }), px + 0.5, 3.9, pz - 0.2);
@@ -176,7 +187,8 @@ const ceil = new THREE.Mesh(new THREE.PlaneGeometry(2 * IX, 2 * IZ), new THREE.M
 ceil.rotation.x = Math.PI / 2; ceil.position.y = H - 0.02;   // 지붕 아랫면과 같은 높이면 반짝여서 살짝 내려요 scene.add(ceil);
 const mLamp = new THREE.MeshBasicMaterial({ color: '#fffdf2' });
 for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) { box(3.2, 0.06, 1.2, mLamp, -22.5 + i * 9, H - 0.04, -12 + j * 8, null, false); box(3.4, 0.04, 1.4, mFrame, -22.5 + i * 9, H - 0.02, -12 + j * 8, null, false); }
-for (const x of [-18, -6, 6, 18]) for (const z of [-8, 8]) { const l = new THREE.PointLight('#fff1dc', 0.2, 30, 1); l.position.set(x, H - 1.6, z); scene.add(l); }
+const MART_LIGHTS = [];
+for (const x of [-18, -6, 6, 18]) for (const z of [-8, 8]) { const l = new THREE.PointLight('#fff1dc', 0.2, 30, 1); l.position.set(x, H - 1.6, z); scene.add(l); MART_LIGHTS.push(l); }
 box(50, 0.6, 0.9, mMetal, 0, H - 0.5, -13.8); box(50, 0.5, 0.8, mMetal, 0, H - 0.45, 14.5); cyl(0.18, 0.18, 50, mFrame, 0, H - 0.9, -13.8, null, 10).rotation.z = Math.PI / 2;
 // 실내 벽 아래 몰딩
 box(2 * IX, 0.18, 0.1, mFrame, 0, 0.12, -IZ + 0.05); for (const sx of [-1, 1]) box(0.1, 0.18, 2 * IZ, mFrame, sx * (IX - 0.05), 0.12, 0);
@@ -191,7 +203,7 @@ function gondola(cx, cz, len, rot) {
     box(len - 0.08, 0.05, 0.48, mBoard, 0, y, s * 0.27, g); box(len - 0.08, 0.1, 0.03, mGreen, 0, y + 0.02, s * 0.52, g);
   }
   for (const s of [-1, 1]) { box(0.5, HH + 0.3, 1.25, mGreen, s * (len / 2 + 0.02), (HH + 0.3) / 2, 0, g); box(0.52, 0.06, 1.27, mWhite, s * (len / 2 + 0.02), HH + 0.33, 0, g); }
-  solidRot(cx, cz, len / 2 + 0.3, 0.65, rot);
+  solidRot(cx, cz, len / 2 + 0.3, 0.65, rot, 2.25);
 }
 function hangSign(x, z, w, text, sub, bg) {
   const tex = signTex(text, sub, bg || '#2f9e5b', '#ffffff', 768, 256), face = new THREE.MeshBasicMaterial({ map: tex }), side = M('#e9ece8');
@@ -213,7 +225,7 @@ for (let i = 0; i < 6; i++) {
   for (const d of [-1, 1]) { box(1.86, 2.35, 0.05, mGlass, cx + d * 0.93, 1.38, cz + 0.52, null, false); box(0.05, 2.35, 0.07, mFrame, cx + d * 1.85, 1.38, cz + 0.52); box(0.05, 0.3, 0.1, mMetal, cx + d * 0.1, 1.38, cz + 0.58); }
   box(3.8, 0.06, 0.07, mFrame, cx, 0.25, cz + 0.52); box(3.8, 0.06, 0.07, mFrame, cx, 2.55, cz + 0.52);
 }
-solid(-14, -IZ + 0.6, 12, 0.6);
+solid(-14, -IZ + 0.6, 12, 0.6, 2.9);
 hangSign(-14, -13.2, 6.2, '냉장 · 신선', '우유 · 계란 · 도시락', '#1f8aa8');
 
 // 정육 · 수산 카운터
@@ -226,7 +238,7 @@ function deli(cx, label, sub) {
   box(len - 1, 0.94, 0.9, mMetal, cx, 0.55, cz - 1.5); box(len - 1, 0.08, 1.0, mSteelTop(), cx, 1.06, cz - 1.5);
   box(len + 1, 3.0, 0.1, M('#eef5f7', { roughness: 0.3 }), cx, 2.2, -IZ + 0.1);
   box(len - 1, 0.05, 0.4, mMetal, cx, 2.0, -IZ + 0.3); box(len - 1, 0.05, 0.4, mMetal, cx, 2.7, -IZ + 0.3);
-  solid(cx, cz - 0.7, len / 2 + 0.1, 1.5);
+  solid(cx, cz - 0.7, len / 2 + 0.1, 1.5, 1.9);
   hangSign(cx, -9.6, 4.6, label, sub, '#b3342d');
 }
 function mSteelTop() { return M('#d5dbde', { roughness: 0.35, metalness: 0.2 }); }
@@ -238,7 +250,7 @@ function wallShelf(x, z, len, rot) {
   box(len, 2.4, 0.08, mMetal, 0, 1.2, 0, g); box(len, 0.16, 0.6, mFrame, 0, 0.08, 0.28, g);
   for (const y of [0.4, 0.85, 1.3, 1.75, 2.2]) { box(len - 0.1, 0.05, 0.42, mBoard, 0, y, 0.24, g); box(len - 0.1, 0.09, 0.03, mGreen, 0, y + 0.02, 0.46, g); }
   for (let u = -len / 2; u <= len / 2 + 0.01; u += 2) box(0.06, 2.4, 0.5, mMetal, u, 1.2, 0.24, g);
-  box(len, 0.35, 0.55, mGreen, 0, 2.62, 0.25, g); solidRot(x - Math.sin(rot) * 0.3, z - Math.cos(rot) * 0.3, len / 2, 0.35, rot);
+  box(len, 0.35, 0.55, mGreen, 0, 2.62, 0.25, g); solidRot(x - Math.sin(rot) * 0.3, z - Math.cos(rot) * 0.3, len / 2, 0.35, rot, 2.9);
 }
 wallShelf(IX - 0.1, 3, 16, -Math.PI / 2); wallShelf(-IX + 0.1, 0, 20, Math.PI / 2);
 hangSign(24.2, 3, 4.4, '씨앗 · 원예', '토마토 · 당근 · 옥수수');
@@ -246,7 +258,7 @@ hangSign(24.2, 3, 4.4, '씨앗 · 원예', '토마토 · 당근 · 옥수수');
 function spinner(x, z) {
   cyl(0.5, 0.55, 0.12, mFrame, x, 0.06, z); cyl(0.05, 0.05, 1.9, mMetal, x, 1.0, z, null, 8);
   for (let i = 0; i < 4; i++) { const d = cyl(0.55, 0.55, 0.04, mBoard, x, 0.5 + i * 0.4, z, null, 24); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; cyl(0.015, 0.015, 0.16, mMetal, x + Math.cos(a) * 0.5, 0.58 + i * 0.4, z + Math.sin(a) * 0.5, null, 6); } }
-  cyl(0.3, 0.3, 0.3, mGreen, x, 2.15, z, null, 20); solid(x, z, 0.6, 0.6);
+  cyl(0.3, 0.3, 0.3, mGreen, x, 2.15, z, null, 20); solid(x, z, 0.6, 0.6, 2.3);
 }
 spinner(20, -7); spinner(23, -7);
 
@@ -258,11 +270,11 @@ function lane(x, n) {
   box(0.7, 0.04, 0.5, M('#1d2a44', { roughness: 0.2, metalness: 0.4 }), x, 1.1, z0 + 1.1);
   // 계산원 책상: 벨트 끝에 딱 붙이고, 단말기는 그 위에 올려요
   box(2.0, 0.95, 0.9, mWhite, x + 0.6, 0.55, z0 + 2.25); box(2.02, 0.14, 0.88, mGreen, x + 0.6, 0.07, z0 + 2.25); box(2.1, 0.06, 0.88, mMetal, x + 0.6, 1.06, z0 + 2.3);
-  box(0.5, 0.08, 0.4, mDark, x + 1.0, 1.12, z0 + 2.2); box(0.05, 0.2, 0.05, mFrame, x + 1.0, 1.26, z0 + 2.2);
-  box(0.4, 0.28, 0.04, M('#1f2d3a', { emissive: '#4aa3c7', emissiveIntensity: 0.5 }), x + 1.0, 1.46, z0 + 2.2).rotation.x = -0.3;
+  box(0.5, 0.08, 0.4, mDark, x + 0.85, 1.12, z0 + 2.35); box(0.05, 0.2, 0.05, mFrame, x + 0.85, 1.26, z0 + 2.45);
+  box(0.4, 0.28, 0.04, M('#1f2d3a', { emissive: '#4aa3c7', emissiveIntensity: 0.5 }), x + 0.85, 1.46, z0 + 2.45).rotation.x = -0.3;
   cyl(0.22, 0.24, 0.05, mFrame, x + 0.2, 0.025, z0 + 3.2, null, 16); cyl(0.03, 0.03, 0.55, mFrame, x + 0.2, 0.32, z0 + 3.2, null, 8); cyl(0.24, 0.24, 0.08, mDark, x + 0.2, 0.64, z0 + 3.2, null, 16);   // 의자
   box(0.1, 0.9, 0.1, mMetal, x - 1.55, 0.45, z0 - 2.2); box(0.1, 0.9, 0.1, mMetal, x + 1.55, 0.45, z0 - 2.2);
-  solid(x, z0, 0.75, 1.9); solid(x + 0.6, z0 + 2.25, 1.0, 0.45);
+  solid(x, z0, 0.75, 1.9, 1.19); solid(x + 0.6, z0 + 2.25, 1.0, 0.45, 1.09);
   const lamp = M('#fff6c8', { emissive: '#ffe58a', emissiveIntensity: 0.6 });
   cyl(0.025, 0.025, 1.5, mFrame, x + 1.5, 1.78, z0 + 2.5, null, 8); cyl(0.2, 0.2, 0.08, lamp, x + 1.5, 2.58, z0 + 2.5, null, 16);   // 책상 끝 기둥 위에 계산대 불
   const tex = signTex(String(n), '', '#2f9e5b', '#ffffff', 256, 256), face = new THREE.MeshBasicMaterial({ map: tex }), sd = M('#e9ece8');
@@ -272,7 +284,7 @@ function lane(x, n) {
 [-23, -19, -15, -11].forEach((x, i) => lane(x, i + 1));
 hangSign(-17, 14.6, 5.6, '계산대', 'CHECKOUT', '#2f9e5b');
 // 카트 · 바구니 보관대 자리 (비어 있음)
-for (let i = 0; i < 3; i++) { box(0.9, 0.08, 1.6, mMetal, 12 + i * 1.3, 0.12, 12.5); } box(4.2, 0.06, 0.06, mFrame, 13.3, 1.0, 13.3); solid(13.3, 12.8, 2.2, 1.0);
+for (let i = 0; i < 3; i++) { box(0.9, 0.08, 1.6, mMetal, 12 + i * 1.3, 0.12, 12.5); } box(4.2, 0.06, 0.06, mFrame, 13.3, 1.0, 13.3); solid(13.3, 12.8, 2.2, 1.0, 1.0);
 // 출입구 안쪽 표지
 box(1.6, 0.5, 0.08, new THREE.MeshBasicMaterial({ color: '#27c46b' }), 0, H - 1.0, IZ - 0.2, null, false);
 
@@ -336,10 +348,12 @@ function setSpot(id, i, visible) {
 const $ = (i) => document.getElementById(i);
 const won = (n) => n.toLocaleString('ko-KR') + '원';
 const MAXB = 10, BASKET = [], BAG = {}, restockQ = [];
+// 먹을 수 있는 것: h=배고픔이 차는 양, m=끼니로 치는 양(도시락·라면은 한 끼), key=먹는 숫자키
+const FOOD = { bento: { h: 35, m: 1, key: 1 }, ramen: { h: 28, m: 1, key: 2 }, bread: { h: 16, m: 0.5, key: 3 }, apple: { h: 20, m: 0.5, key: 4 }, milk: { h: 10, m: 0.25, key: 5 }, soda: { h: 4, m: 0, key: 6 }, water: { h: 2, m: 0, key: 7 } };
 let money = 50000, promptTxt = '', toastT = 0, rcptT = 0;
 scene.add(cam);
 const bsk = new THREE.Group(); bsk.position.set(0.36, -0.4, -0.68); bsk.rotation.set(0.1, -0.35, 0); bsk.scale.setScalar(0.78); cam.add(bsk);
-{
+function buildBasket(bsk) {   // 1인칭(손에 든 모습)과 3인칭(캐릭터가 든 모습)에 같이 써요
   const BW = 0.36, BD = 0.25, BH = 0.14;
   const grid = ctex(128, 64, (g, w, h) => { g.strokeStyle = '#2f9e5b'; g.lineWidth = 6; for (let x = 0; x <= w; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } for (let y = 0; y <= h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } });
   const wm = new THREE.MeshStandardMaterial({ map: grid, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.6 }), rim = M('#e9ece8', { roughness: 0.5 });
@@ -348,23 +362,43 @@ const bsk = new THREE.Group(); bsk.position.set(0.36, -0.4, -0.68); bsk.rotation
   for (const s of [-1, 1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(BW, BH), wm); f.position.set(0, BH / 2, s * BD / 2); bsk.add(f); const sd = new THREE.Mesh(new THREE.PlaneGeometry(BD, BH), wm); sd.position.set(s * BW / 2, BH / 2, 0); sd.rotation.y = Math.PI / 2; bsk.add(sd); nb(BW + 0.012, 0.012, 0.014, rim, 0, BH, s * BD / 2); nb(0.014, 0.012, BD, rim, s * BW / 2, BH, 0); }
   const hd = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.007, 8, 24, Math.PI), M('#2f9e5b')); hd.position.set(0, BH, 0); bsk.add(hd);
 }
+buildBasket(bsk);
 const bskItems = new THREE.Group(); bskItems.position.y = 0.01; bsk.add(bskItems);
-const bskVis = [];
+const avBskItems = new THREE.Group(); avBskItems.position.y = 0.01;   // 3인칭 캐릭터가 든 장바구니 속 물건
+const bskVis = [], bskVis2 = [];
+function popVis() { bskItems.remove(bskVis.pop()); avBskItems.remove(bskVis2.pop()); }
+function clearVis() { while (bskVis.length) popVis(); }
 function addVis(id) {
   const g = GOODS.make(ID2ITEM[id], true), sz = new THREE.Box3().setFromObject(g).getSize(new THREE.Vector3()), s = Math.min(0.7, 0.12 / Math.max(sz.x, sz.z)), k = bskVis.length;
   g.scale.setScalar(s); g.position.set(-0.13 + (k % 5) * 0.065, 0, -0.055 + Math.floor(k / 5) * 0.11); g.rotation.y = (k * 1.7) % 6.28; bskItems.add(g); bskVis.push(g);
+  const g2 = g.clone(); avBskItems.add(g2); bskVis2.push(g2);
 }
 function toast(t, ms) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; toastT = performance.now() + (ms || 1600); }
 function hud() {
   $('money').textContent = '💰 ' + won(money);
   const cnt = {}; let sum = 0; BASKET.forEach((b) => { cnt[b.id] = (cnt[b.id] || 0) + 1; sum += ID2ITEM[b.id].price; });
   $('bk').innerHTML = '<b>🧺 장바구니 ' + BASKET.length + ' / ' + MAXB + '</b>' + Object.keys(cnt).map((id) => '<div><span>' + ID2ITEM[id].name + ' ×' + cnt[id] + '</span><span>' + won(ID2ITEM[id].price * cnt[id]) + '</span></div>').join('') + '<div class="sum"><span>합계</span><span>' + won(sum) + '</span></div>';
-  const ids = Object.keys(BAG); $('bag').style.display = ids.length ? 'block' : 'none'; $('bag').innerHTML = '🎒 산 물건<br>' + ids.map((id) => ID2ITEM[id].name + ' ' + BAG[id]).join(' · ');
+  const ids = Object.keys(BAG); $('bag').style.display = ids.length ? 'block' : 'none'; $('bag').innerHTML = '🎒 산 물건 <small>(숫자키로 먹기)</small><br>' + ids.map((id) => (FOOD[id] ? '[' + FOOD[id].key + '] ' : '') + ID2ITEM[id].name + ' ' + BAG[id]).join(' · ');
   return sum;
 }
 let beepC = null;
 function beep(f, d) { try { beepC = beepC || new (window.AudioContext || window.webkitAudioContext)(); const o = beepC.createOscillator(), g = beepC.createGain(), t = beepC.currentTime; o.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.5, t + d); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(beepC.destination); o.start(); o.stop(t + d + 0.02); } catch (e) {} }
-const eye = new THREE.Vector3(), dir = new THREE.Vector3(), tmpV = new THREE.Vector3();
+const eye = new THREE.Vector3(), dir = new THREE.Vector3(), tmpV = new THREE.Vector3(), HEAD = new THREE.Vector3();
+function segHit(a, b, pred) {   // 두 점을 잇는 선(바닥 기준 위에서 본 모습)이 조건에 맞는 단단한 물체를 지나가면 true
+  const dx = b.x - a.x, dz = b.z - a.z;
+  for (const c of COL) {
+    if (!c.on || !pred(c)) continue;
+    let t0 = 0, t1 = 1, ok = true;
+    for (const [lo, hi, o, d] of [[c.x - c.hx, c.x + c.hx, a.x, dx], [c.z - c.hz, c.z + c.hz, a.z, dz]]) {
+      if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { ok = false; break; } }
+      else { let ta = (lo - o) / d, tb = (hi - o) / d; if (ta > tb) { const s = ta; ta = tb; tb = s; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) { ok = false; break; } }
+    }
+    if (ok) return true;
+  }
+  return false;
+}
+const blockedByWall = (a, b) => segHit(a, b, (c) => c.wall);        // 벽(유리 포함) 너머로는 못 집어요
+const camBlocked = (a, b) => segHit(a, b, (c) => c.top > 1.3);       // 3인칭 카메라가 벽·선반 속으로 못 들어가게
 function pickItem() {
   cam.getWorldPosition(eye); cam.getWorldDirection(dir);
   let best = null, bt = 3.4;
@@ -374,14 +408,14 @@ function pickItem() {
       if (S.taken[i]) continue; tmpV.copy(S.c).applyMatrix4(S.arr[i]);
       const dx = tmpV.x - eye.x, dy = tmpV.y - eye.y, dz = tmpV.z - eye.z, t = dx * dir.x + dy * dir.y + dz * dir.z;
       if (t < 0.2 || t >= bt) continue;
-      if (dx * dx + dy * dy + dz * dz - t * t < rr) { bt = t; best = { id, i, c: tmpV.clone(), r: S.r }; }
+      if (dx * dx + dy * dy + dz * dz - t * t < rr && HEAD.distanceTo(tmpV) < 3.6 && !blockedByWall(HEAD, tmpV)) { bt = t; best = { id, i, c: tmpV.clone(), r: S.r }; }
     }
   }
   for (const L of LOOSE) {   // 내가 따로 놓은 물건도 집을 수 있어요
     if (L.gone) continue;
     const dx = L.c.x - eye.x, dy = L.c.y - eye.y, dz = L.c.z - eye.z, t = dx * dir.x + dy * dir.y + dz * dir.z;
     if (t < 0.2 || t >= bt) continue;
-    if (dx * dx + dy * dy + dz * dz - t * t < (L.r + 0.03) * (L.r + 0.03)) { bt = t; best = { id: L.id, i: -1, c: L.c.clone(), r: L.r, loose: L }; }
+    if (dx * dx + dy * dy + dz * dz - t * t < (L.r + 0.03) * (L.r + 0.03) && HEAD.distanceTo(L.c) < 3.6 && !blockedByWall(HEAD, L.c)) { bt = t; best = { id: L.id, i: -1, c: L.c.clone(), r: L.r, loose: L }; }
   }
   return best;
 }
@@ -398,7 +432,7 @@ const SURF = [];    // 물건을 놓을 수 있는 판 {y, x0, x1, z0, z1}
 function aimSurface() {
   cam.getWorldPosition(eye); cam.getWorldDirection(dir); if (Math.abs(dir.y) < 0.02) return null;
   let best = null, bt = 3.4;
-  for (const s of SURF) { const t = (s.y - eye.y) / dir.y; if (t < 0.25 || t >= bt) continue; const x = eye.x + dir.x * t, z = eye.z + dir.z * t; if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1) { bt = t; best = { x, y: s.y, z }; } }
+  for (const s of SURF) { const t = (s.y - eye.y) / dir.y; if (t < 0.25 || t >= bt) continue; const x = eye.x + dir.x * t, z = eye.z + dir.z * t; if (x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && Math.hypot(x - HEAD.x, z - HEAD.z) < 3.6 && !blockedByWall(HEAD, { x, z })) { bt = t; best = { x, y: s.y, z }; } }
   return best;
 }
 function spaceFree(h, id) {   // 놓을 자리에 다른 물건이 겹치지 않는지 봐요
@@ -407,14 +441,19 @@ function spaceFree(h, id) {   // 놓을 자리에 다른 물건이 겹치지 않
   for (const L of LOOSE) { if (L.gone || Math.abs(L.c.y - cy) > 0.15) continue; const dx = L.c.x - h.x, dz = L.c.z - h.z; if (dx * dx + dz * dz < (rN + L.r * 0.8) * (rN + L.r * 0.8)) return false; }
   return true;
 }
-function placeLoose(id, h) {
+function itemObject(id) {   // 물건 하나를 진열대에 놓인 모양 그대로 만들어요 (우산은 눕혀서). userData.top = 높이
   const it = ID2ITEM[id], k = it.shelfScale || 1, root = new THREE.Group(), g = GOODS.make(it, true);
   g.scale.setScalar(k); if (id === 'umbrella') { g.rotation.z = Math.PI / 2; g.position.set(0.4, 0.045, 0); }
-  root.add(g); root.position.set(h.x, h.y, h.z); root.rotation.y = P.yaw; scene.add(root); root.updateMatrixWorld(true);
+  root.add(g); root.updateMatrixWorld(true); root.userData.top = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()).y; return root;
+}
+function placeLoose(id, h) {
+  const root = itemObject(id);
+  root.position.set(h.x, h.y, h.z); root.rotation.y = P.yaw; scene.add(root); root.updateMatrixWorld(true);
   LOOSE.push({ id, g: root, c: STORE[id].c.clone().applyMatrix4(root.matrixWorld), r: STORE[id].r, gone: false });
 }
 const LANES = [-23, -19, -15, -11];
-const nearCheckout = () => LANES.some((x) => Math.hypot(P.x - (x + 0.3), P.z - 10.8) < 3.3);
+const nearestLane = () => { let bi = -1, bd = 3.3; LANES.forEach((x, i) => { const d = Math.hypot(P.x - (x + 0.3), P.z - 10.8); if (d < bd) { bd = d; bi = i; } }); return bi; };
+const nearCheckout = () => nearestLane() >= 0;
 const hl = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: '#7dffb0', wireframe: true, transparent: true, opacity: 0.7, depthTest: false })); hl.visible = false; hl.renderOrder = 5; scene.add(hl);
 function take(t) {
   if (BASKET.length >= MAXB) { toast('장바구니가 가득 찼어요 (' + MAXB + '개) · 계산대에서 계산해 주세요', 2200); beep(200, 0.15); return; }
@@ -426,23 +465,229 @@ function putBack() {
   const h = aimSurface(), nm = ID2ITEM[b.id].name;
   if (h) {   // 쳐다보는 판 위에 놓아요
     if (!spaceFree(h, b.id)) { toast('여기는 자리가 좁아요 · 다른 곳에 놓아 보세요', 1500); beep(200, 0.12); return; }
-    BASKET.pop(); bskItems.remove(bskVis.pop()); placeLoose(b.id, h);
+    BASKET.pop(); popVis(); placeLoose(b.id, h);
     if (b.i >= 0) restockQ.push({ id: b.id, i: b.i, t: performance.now() + 120000 });   // 원래 자리는 2분 뒤 다시 채워져요
     hud(); beep(420, 0.1); toast(nm + ' 여기에 놓았어요', 1100); return;
   }
-  if (b.i >= 0 && STORE[b.id].taken[b.i]) { BASKET.pop(); setSpot(b.id, b.i, true); bskItems.remove(bskVis.pop()); hud(); beep(420, 0.1); toast(nm + ' 제자리에 돌려놨어요', 1100); return; }
+  if (b.i >= 0 && STORE[b.id].taken[b.i]) { BASKET.pop(); setSpot(b.id, b.i, true); popVis(); hud(); beep(420, 0.1); toast(nm + ' 제자리에 돌려놨어요', 1100); return; }
   toast('놓을 진열대 빈자리를 쳐다보고 Q를 눌러 주세요', 1800);
 }
-function checkout() {
-  if (!BASKET.length) { toast('장바구니가 비어 있어요'); return; }
-  const total = hud(); if (total > money) { toast('돈이 부족해요 (' + won(total - money) + ' 모자라요)', 2200); beep(180, 0.2); return; }
-  const cnt = {}; BASKET.forEach((b) => { cnt[b.id] = (cnt[b.id] || 0) + 1; BAG[b.id] = (BAG[b.id] || 0) + 1; if (b.i >= 0) restockQ.push({ id: b.id, i: b.i, t: performance.now() + 120000 }); });
-  money -= total; BASKET.length = 0; while (bskVis.length) bskItems.remove(bskVis.pop()); hud(); beep(880, 0.25); setTimeout(() => beep(1180, 0.25), 120);
+function payNow(items, total) {   // 점원이 영수증을 뽑는 순간에 돈이 나가고, 물건이 내 가방에 들어와요
+  const cnt = {}; items.forEach((b) => { cnt[b.id] = (cnt[b.id] || 0) + 1; BAG[b.id] = (BAG[b.id] || 0) + 1; if (b.i >= 0) restockQ.push({ id: b.id, i: b.i, t: performance.now() + 120000 }); });
+  money -= total; hud(); beep(880, 0.25); setTimeout(() => beep(1180, 0.25), 120);
   const r = $('receipt'); r.innerHTML = '<h3>🧾 영수증 · 평화마트</h3>' + Object.keys(cnt).map((id) => '<div><span>' + ID2ITEM[id].name + ' ×' + cnt[id] + '</span><span>' + won(ID2ITEM[id].price * cnt[id]) + '</span></div>').join('') + '<div class="tot"><span>합계</span><span>' + won(total) + '</span></div><div><span>남은 돈</span><span>' + won(money) + '</span></div><div style="justify-content:center;color:#2f9e5b;margin-top:6px">감사합니다! 🙂</div>';
   r.style.display = 'block'; rcptT = performance.now() + 7000;
 }
+// ---------- 사람 모양 (섬게임 "How to Fish" 주인공 그대로: 점원 · 내 캐릭터가 같이 써요) ----------
+const skinM = M('#d8b078', { roughness: 0.9, flatShading: true });
+function lathe(r, L, rt) { rt = rt || r; const pts = [], n = 8; for (let i = 0; i <= n; i++) { const a = -Math.PI / 2 + i / n * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(0.0001, Math.cos(a) * r), Math.sin(a) * r - L / 2)); } for (let i = 0; i <= n; i++) { const a = i / n * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(0.0001, Math.cos(a) * rt), Math.sin(a) * rt + L / 2)); } const g = new THREE.LatheGeometry(pts, 18); g.translate(0, -(L / 2 + rt), 0); return g; }   // 위쪽 끝이 관절
+const PSC = 0.8;   // 섬 사람 키(2.2m)를 마트 크기에 맞춰요 → 1.76m
+function makePerson(opt) {   // 앞면은 +z. opt.arms === false 이면 팔은 따로(관절 계산) 그려요
+  opt = opt || {};
+  const fm = (c, o) => M(c, Object.assign({ roughness: 0.9, flatShading: true }, o || {}));
+  const skin = fm(opt.skin || '#d8b078'), shirt = fm(opt.shirt || '#464b76'), over = fm(opt.over || '#ff8a22'), boot = fm(opt.boot || '#2b2030'), white = fm('#ffffff', { roughness: 0.25 }), dark = fm('#17171d', { roughness: 0.3 }), lip = fm('#7a4a30');
+  const g = new THREE.Group(), pr = { g, legs: [], arms: [], fore: [], sh: [], skin, shirt }; g.scale.setScalar(PSC);
+  const G = (par, x, y, z) => { const q = new THREE.Group(); q.position.set(x || 0, y || 0, z || 0); par.add(q); return q; };
+  const hips = pr.hips = G(g, 0, 0.99, 0); box(0.4, 0.2, 0.235, over, 0, -0.045, 0, hips);
+  const LEGK = 0.8967;
+  for (const s of [-1, 1]) {
+    const th = G(hips, s * 0.122, -0.06, 0); th.scale.set(1, LEGK, 1); add(new THREE.Mesh(lathe(0.104, 0.282, 0.108), over), th);
+    const sh = G(th, 0, -0.5, 0); add(new THREE.Mesh(lathe(0.098, 0.24, 0.106), over), sh); sph(0.106, over, 0, 0, 0, sh);
+    const ft = G(sh, 0, -0.468, 0); ft.scale.set(0.7, 0.7 / LEGK, 0.7); box(0.22, 0.15, 0.36, boot, 0, -0.04, 0.07, ft); sph(0.105, boot, 0, -0.035, 0.25, ft, 1, 0.75, 1.15); box(0.22, 0.06, 0.15, boot, 0, -0.07, -0.08, ft);
+    pr.legs.push(th);
+  }
+  const spine = pr.spine = G(hips, 0, 0.04, 0);
+  box(0.42, 0.58, 0.26, over, 0, 0.29, 0, spine); box(0.2, 0.05, 0.19, shirt, 0, 0.605, 0, spine); sph(0.2, shirt, 0, 0.6, 0, spine, 1.0, 0.34, 0.62);
+  for (const s of [-1, 1]) {
+    const ar = G(spine, s * 0.3, 0.585, 0); sph(0.1, shirt, 0, 0, 0, ar);
+    if (opt.arms === false) { pr.sh.push(ar); continue; }   // 팔은 따로 그려요 (관절 계산)
+    add(new THREE.Mesh(lathe(0.08, 0.19, 0.088), shirt), ar);
+    const fo = G(ar, 0, -0.33, 0); sph(0.08, shirt, 0, 0, 0, fo); add(new THREE.Mesh(lathe(0.068, 0.15, 0.078), shirt), fo);
+    const hd = G(fo, 0, -0.29, 0); sph(0.072, skin, 0, -0.05, 0.005, hd, 0.85, 1.3, 0.7); sph(0.032, skin, s * -0.05, -0.03, 0.04, hd, 1, 1.7, 1);
+    ar.rotation.z = s * 0.07;   // 팔이 몸·엉덩이에 닿지 않게 살짝 벌려 둬요
+    pr.arms.push(ar); pr.fore.push(fo);
+  }
+  const head = pr.head = G(spine, 0, 0.62, 0.02); head.scale.setScalar(1.2);
+  sph(0.18, skin, 0, 0.215, 0, head, 0.88, 1.4, 0.94); sph(0.15, skin, 0, 0.12, 0.012, head, 1.0, 1.05, 0.98);
+  for (const s of [-1, 1]) { sph(0.062, white, s * 0.057, 0.31, 0.145, head, 1, 1, 0.9); sph(0.02, dark, s * 0.057 + 0.016, 0.303, 0.2, head, 1, 1, 0.6); }
+  box(0.05, 0.008, 0.015, lip, 0.03, 0.17, 0.158, head);
+  // 개성: 모자 · 이름표 · 목수건 · 볼 터치 · 올림머리
+  if (opt.cap) {
+    const cm = fm(opt.cap), dome = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), cm); dome.position.set(0, 0.395, 0.0); dome.scale.set(1, 1.15, 1.12); add(dome, head);
+    const brim = box(0.2, 0.014, 0.13, cm, 0, 0.4, 0.14, head); brim.rotation.x = 0.12; box(0.07, 0.045, 0.01, white, 0, 0.455, 0.128, head).rotation.x = -0.35;
+  }
+  if (opt.bun) sph(0.07, fm(opt.bun), 0, 0.42, -0.13, head);
+  if (opt.cheek) for (const s of [-1, 1]) sph(0.03, fm('#f09a8a', { roughness: 0.6 }), s * 0.1, 0.2, 0.15, head, 1, 0.7, 0.4);
+  if (opt.scarf) box(0.075, 0.075, 0.02, fm(opt.scarf), 0, 0.53, 0.138, spine).rotation.z = Math.PI / 4;
+  if (opt.tag) { box(0.11, 0.055, 0.012, white, 0.1, 0.42, 0.133, spine); box(0.11, 0.014, 0.014, fm(opt.tag), 0.1, 0.452, 0.134, spine); }
+  return pr;
+}
+
+// ---------- 계산대: 점원이 손으로 하나씩 집고 → 찍고 → 옮기고, 마지막에 자판을 두드려 영수증을 뽑아요 ----------
+const LZ0 = 10, PPZ = LZ0 + 0.7, SCZ = LZ0 + 1.1;   // 계산대 줄 기준 z / 벨트 끝(집는 곳) / 스캐너
+const CHK = { active: false };
+const _up = new THREE.Vector3(0, 1, 0);
+function mkLimb(r, mat) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 10), mat); m.castShadow = true; scene.add(m); return m; }
+function setLimb(m, a, b) { const d = new THREE.Vector3().subVectors(b, a), l = Math.max(d.length(), 1e-4); m.position.copy(a).add(b).multiplyScalar(0.5); m.scale.set(1, l, 1); m.quaternion.setFromUnitVectors(_up, d.divideScalar(l)); }
+// 팔: 어깨 → 팔꿈치 → 손. 팔꿈치는 팔이 몸통·머리·엉덩이·계산대를 뚫지 않는 자리로만 골라요 (팔꿈치를 어깨-손 축으로 돌려 가며 검사)
+const ARMSTAT = { max: 0, n: 0 };
+const ARM_A = 0.38, ARM_B = 0.42, _t = new THREE.Vector3();
+function armPen(c, ctx, p, rad) {   // 둥근 팔 조각(반지름 rad)이 몸이나 계산대 안으로 얼마나 들어갔는지 (0이면 안 닿아요)
+  const r = rad / PSC; let pen = 0, d;
+  _t.copy(p).applyMatrix4(ctx.invS);   // 몸통 좌표 (숙인 몸을 따라가요)
+  d = Math.min(0.21 + r - Math.abs(_t.x), 0.32 + r - Math.abs(_t.y - 0.31), 0.13 + r - Math.abs(_t.z)); if (d > 0) pen = d * PSC;
+  const e = Math.hypot(_t.x / (0.19 + r), (_t.y - 0.878) / (0.3 + r), (_t.z - 0.02) / (0.2 + r)); if (e < 1) pen = Math.max(pen, (1 - e) * 0.2 * PSC);   // 머리
+  _t.copy(p).applyMatrix4(ctx.invG);   // 엉덩이 · 다리
+  d = Math.min(0.2 + r - Math.abs(_t.x), 0.1 + r - Math.abs(_t.y - 0.945), 0.118 + r - Math.abs(_t.z)); if (d > 0) pen = Math.max(pen, d * PSC);
+  for (const o of c.obs) { const dd = Math.min(p.x - o.x0 + rad, o.x1 - p.x + rad, p.z - o.z0 + rad, o.z1 - p.z + rad, o.top + rad - p.y); if (dd > 0) pen = Math.max(pen, dd); }
+  return pen;
+}
+function solveArmC(c, ctx, k, S, T, pole) {
+  const a = ARM_A, b = ARM_B, d = new THREE.Vector3().subVectors(T, S); let L = Math.max(d.length(), 1e-4); const dn = d.clone().divideScalar(L), maxL = a + b - 0.01;
+  const H = L > maxL ? S.clone().addScaledVector(dn, maxL) : T.clone(); L = Math.min(L, maxL);
+  const x = (a * a - b * b + L * L) / (2 * L), h = Math.sqrt(Math.max(0, a * a - x * x)), base = S.clone().addScaledVector(dn, x);
+  const p = pole.clone().sub(dn.clone().multiplyScalar(pole.dot(dn))); if (p.lengthSq() < 1e-6) p.set(1, 0, 0); p.normalize();
+  const q = new THREE.Vector3().crossVectors(dn, p), E = new THREE.Vector3(), tmp = new THREE.Vector3();
+  const test = (phi) => {
+    E.copy(base).addScaledVector(p, Math.cos(phi) * h).addScaledVector(q, Math.sin(phi) * h);
+    let w = armPen(c, ctx, E, 0.06);
+    for (let i = 1; i <= 6; i++) w = Math.max(w, armPen(c, ctx, tmp.lerpVectors(S, E, i / 7), 0.06));
+    for (let i = 1; i <= 6; i++) w = Math.max(w, armPen(c, ctx, tmp.lerpVectors(E, H, i / 7 * 0.85), 0.05));
+    return w;
+  };
+  let best = 0, bp = test(0);
+  for (let i = 1; i <= 24 && bp > 0.004; i++) for (const sg of [1, -1]) { const ph = sg * i * 0.13, w = test(ph); if (w < bp) { bp = w; best = ph; } if (bp <= 0.004) break; }
+  let ph = best;
+  if (!ctx.snap) { const cur = c.phi[k], st = ctx.dt * 12, nx = cur + Math.max(-st, Math.min(st, best - cur)); if (Math.abs(best - cur) > 1e-4 && test(nx) <= 0.006) ph = nx; }   // 팔꿈치가 휙 튀지 않게 부드럽게 옮겨요
+  c.phi[k] = ph; const wf = test(ph); ARMSTAT.max = Math.max(ARMSTAT.max, wf); ARMSTAT.n++;
+  return { E: E.clone(), H };
+}
+function poseCashier(c, T0, T1, dt, snap, two) {   // 점원 몸(돌아서기 · 숙이기)과 두 팔을 한꺼번에 맞춰요
+  const g = c.p.g, sp = c.p.spine, V = () => new THREE.Vector3(), Ts = [T0, T1], S = [V(), V()], BASE = -Math.PI / 2, reach = ARM_A + ARM_B - 0.04;
+  const F = two ? V().addVectors(T0, T1).multiplyScalar(0.5) : T0, fx = F.x - c.cx, fz = F.z - c.cz;
+  let yawT = BASE;
+  if (Math.hypot(fx, fz) > 0.25) { let df = Math.atan2(fx, fz) - BASE; df = ((df + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; yawT = BASE + Math.max(-1.3, Math.min(1.3, df)) * 0.7; }   // 일하는 쪽으로 몸을 돌려요
+  const yaw0 = c.yaw; c.yaw += (yawT - c.yaw) * (snap ? 1 : Math.min(1, dt * 9));
+  if (!snap && dt > 0) {   // 발: 몸을 돌릴 때 발을 옮기고, 가만히 있을 때는 체중을 살짝 옮겨요
+    const turn = Math.abs(c.yaw - yaw0) / dt, tl = Math.abs((c.tiltNow || 0) - (c.tiltPrev || 0)) / dt; c.tiltPrev = c.tiltNow || 0;
+    c.stepT = (c.stepT || 0) + dt * (1.1 + Math.min(7, turn * 2.2 + tl * 3)); c.stepAmp = (c.stepAmp || 0) + (Math.min(0.5, turn * 0.22 + tl * 0.25) + 0.05 - (c.stepAmp || 0)) * Math.min(1, dt * 8);
+    const sw = Math.sin(c.stepT * 2.2) * c.stepAmp; const lim = (v) => Math.max(-0.14, Math.min(0.45, v)); c.p.legs[0].rotation.x = lim(sw); c.p.legs[1].rotation.x = lim(-sw);   // 앞으로는 조금만 (계산대에 발이 닿지 않게)
+  }
+  const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw); let tilt = 0;
+  for (; tilt < 0.8; tilt += 0.02) {   // 손이 닿을 때까지 가장 조금만 숙여요
+    let ok = true;
+    for (let k = 0; k < 2; k++) { const X = (k ? 0.3 : -0.3) * PSC, Y = 0.585 * Math.cos(tilt) * PSC, Z = 0.585 * Math.sin(tilt) * PSC; S[k].set(c.cx + X * cs + Z * sn, 1.03 * PSC + Y, c.cz - X * sn + Z * cs); if (S[k].distanceTo(Ts[k]) > reach) ok = false; }
+    if (ok) break;
+  }
+  tilt = Math.min(tilt, 0.8); c.tiltNow = tilt; g.rotation.y = c.yaw; sp.rotation.x = tilt; g.updateMatrixWorld(true);
+  const ctx = { invS: new THREE.Matrix4().copy(sp.matrixWorld).invert(), invG: new THREE.Matrix4().copy(g.matrixWorld).invert(), dt, snap };
+  for (let k = 0; k < 2; k++) {
+    c.p.sh[k].getWorldPosition(S[k]);
+    const lx = k ? 0.6 : -0.6, lz = -0.45, pole = new THREE.Vector3(lx * cs + lz * sn, -1, -lx * sn + lz * cs);   // 팔꿈치는 몸 바깥 · 아래 · 뒤쪽으로
+    const r = solveArmC(c, ctx, k, S[k], Ts[k], pole), a = c.arms[k], P = r.E.clone().lerp(r.H, 0.8);
+    setLimb(a.u, S[k], r.E); setLimb(a.f, r.E, P); setLimb(a.w, P, r.H); a.e.position.copy(r.E); a.h.position.copy(r.H);
+  }
+}
+const LOOKS = [   // 계산원 네 명은 옷 · 모자 · 소품이 서로 달라요
+  { shirt: '#3fae7a', over: '#f6f0dc', cap: '#2f9e5b', tag: '#2f9e5b', scarf: '#d23a3a', skin: '#d8b078', cheek: true },
+  { shirt: '#4a6fb0', over: '#7fb7e6', cap: '#f2c230', tag: '#4a6fb0', bun: '#3a2a1c', skin: '#c68e5a' },
+  { shirt: '#b05a7a', over: '#f29aa8', cap: '#b05a7a', tag: '#b05a7a', scarf: '#f2c230', skin: '#e8c49a', cheek: true },
+  { shirt: '#e07a2a', over: '#f2c230', cap: '#2f9e5b', tag: '#e07a2a', bun: '#2a2018', skin: '#a8744a' }];
+const CASH = LANES.map((x, i) => {
+  const cx = x + 0.88, cz = LZ0+ 1.35, p = makePerson(Object.assign({ arms: false }, LOOKS[i % LOOKS.length]));
+  p.g.position.set(cx, 0, cz); p.g.rotation.y = -Math.PI / 2; scene.add(p.g); solid(cx, cz, 0.3, 0.3, 1.8);
+  const arms = [0, 1].map(() => ({ u: mkLimb(0.062, p.shirt), f: mkLimb(0.052, p.shirt), w: mkLimb(0.04, p.skin), h: new THREE.Mesh(new THREE.SphereGeometry(0.056, 14, 10), p.skin), e: new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 8), p.shirt) }));
+  arms.forEach((a) => { a.h.castShadow = true; a.e.castShadow = true; scene.add(a.h, a.e); });
+  const c = { x, cx, cz, p, arms, yaw: -Math.PI / 2, phi: [0, 0], rest: [new THREE.Vector3(cx - 0.2, 1.15, cz - 0.3), new THREE.Vector3(cx - 0.2, 1.15, cz + 0.3)],
+    obs: [{ x0: x - 0.6, x1: x + 0.6, z0: LZ0 - 1.9, z1: LZ0 + 1.9, top: 1.19 }, { x0: x - 0.4, x1: x + 1.6, z0: LZ0 + 1.8, z1: LZ0 + 2.7, top: 1.09 }] };
+  poseCashier(c, c.rest[0], c.rest[1], 1, true);
+  const prt = new THREE.Group(); prt.position.set(x + 0.35, 1.09, LZ0 + 2.3); scene.add(prt); box(0.16, 0.09, 0.13, M('#2b2f33', { roughness: 0.5 }), 0, 0.045, 0, prt); box(0.1, 0.012, 0.012, M('#0a0a0a'), 0, 0.092, 0, prt);   // 영수증 프린터
+  c.printer = prt; return c;
+});
+const flashM = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.004, 0.022), new THREE.MeshBasicMaterial({ color: '#ff2a2a' })); flashM.visible = false; scene.add(flashM);
+const DUR = { reach: 0.22, grab: 0.06, toScan: 0.26, scan: 0.16, toBag: 0.26, drop: 0.08, back: 0.14, type: 1.5, print: 1.3, hold: 4.5 };
+const sm = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
+function makeBag(cx, cz) {
+  const g = new THREE.Group(), kraft = M('#b98a56', { roughness: 0.9 }), bw = 0.42, bd = 0.3, bh = 0.3; g.position.set(cx, 1.09, cz); scene.add(g);
+  box(bw, 0.01, bd, kraft, 0, 0.005, 0, g); box(bw, bh, 0.012, kraft, 0, bh / 2, bd / 2, g); box(bw, bh, 0.012, kraft, 0, bh / 2, -bd / 2, g); box(0.012, bh, bd, kraft, bw / 2, bh / 2, 0, g); box(0.012, bh, bd, kraft, -bw / 2, bh / 2, 0, g);
+  return g;
+}
+function startChk(li, items, total) {
+  const c = CASH[li], x = c.x;
+  Object.assign(CHK, { active: true, c, items: [], total, k: 0, phase: 'reach', t: 0, held: null, lines: [], from: c.rest[0].clone(), flashT: 0, typed: 0, paid: false, scanP: new THREE.Vector3(x, 1.3, SCZ), bagP: new THREE.Vector3(x + 0.55, 1.36, LZ0 + 1.97), paper: null });
+  items.forEach((b, i) => { const o = itemObject(b.id); o.position.set(x, 1.145, PPZ - i * 0.27); o.rotation.y = Math.PI; scene.add(o); CHK.items.push({ b, o, top: o.userData.top }); });
+  CHK.bag = makeBag(x + 0.55, LZ0 + 1.97);
+  $('scan').style.display = 'block'; $('scan').innerHTML = '<h4>🧾 계산 중…</h4><div class="tot"><span>합계</span><span>0원</span></div>';
+}
+function scanLine(it) {
+  const C = CHK, nm = ID2ITEM[it.b.id].name, pr = ID2ITEM[it.b.id].price; C.lines.push([nm, pr]); let sum = 0; C.lines.forEach((l) => { sum += l[1]; });
+  $('scan').innerHTML = '<h4>🧾 계산 중…</h4>' + C.lines.map((l) => '<div><span>' + l[0] + '</span><span>' + won(l[1]) + '</span></div>').join('') + '<div class="tot"><span>합계</span><span>' + won(sum) + '</span></div>';
+  beep(1500, 0.08); C.flashT = 0.16; flashM.position.set(C.c.x, 1.124, SCZ); flashM.visible = true;
+}
+function receiptTex(items, total) {
+  const cnt = {}; items.forEach((b) => { cnt[b.id] = (cnt[b.id] || 0) + 1; });
+  return ctex(256, 640, (g, w, h) => {
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.fillStyle = '#222'; g.textAlign = 'center'; g.font = 'bold 30px "Malgun Gothic",sans-serif'; g.fillText('평화마트', w / 2, 44); g.font = '16px "Malgun Gothic",sans-serif'; g.fillText('영 수 증', w / 2, 70);
+    g.textAlign = 'left'; g.font = '19px "Malgun Gothic",sans-serif'; let y = 112;
+    Object.keys(cnt).forEach((id) => { g.fillText(ID2ITEM[id].name + ' ×' + cnt[id], 16, y); g.textAlign = 'right'; g.fillText(ID2ITEM[id].price * cnt[id] + '', w - 16, y); g.textAlign = 'left'; y += 30; });
+    g.fillRect(14, y, w - 28, 2); y += 38; g.font = 'bold 24px "Malgun Gothic",sans-serif'; g.fillText('합계', 16, y); g.textAlign = 'right'; g.fillText(total.toLocaleString('ko-KR') + '원', w - 16, y); g.textAlign = 'center'; g.font = '16px "Malgun Gothic",sans-serif'; g.fillText('감사합니다', w / 2, y + 50);
+  });
+}
+function endChk() {
+  const C = CHK; C.items.forEach((i) => scene.remove(i.o)); scene.remove(C.bag); if (C.paper) scene.remove(C.paper); flashM.visible = false; $('scan').style.display = 'none';
+  const c = C.c; poseCashier(c, c.rest[0], c.rest[1], 0, true); C.active = false;
+}
+function chkTick(dt) {
+  const C = CHK; if (!C.active) return;
+  const c = C.c, x = c.x, it = C.items[C.k], cur = new THREE.Vector3(), lean = new THREE.Vector3(); C.t += dt;
+  const go = (ph, from) => { C.phase = ph; C.t = 0; if (from) C.from.copy(from); };
+  const above = it ? new THREE.Vector3(x, 1.145 + it.top + 0.07, it.o.position.z) : c.rest[0];
+  let two = null;
+  switch (C.phase) {
+    case 'reach': { const u = C.t / DUR.reach; cur.lerpVectors(C.from, above, sm(u)); if (u >= 1) go('grab', above); break; }
+    case 'grab': { cur.copy(above); cur.y -= 0.04 * sm(C.t / DUR.grab); if (C.t >= DUR.grab) { C.held = it; go('toScan', cur); } break; }
+    case 'toScan': { const u = C.t / DUR.toScan; cur.lerpVectors(C.from, C.scanP, sm(u)); if (u >= 1) { go('scan', C.scanP); scanLine(it); } break; }
+    case 'scan': { cur.copy(C.scanP); if (C.t >= DUR.scan) go('toBag', C.scanP); break; }
+    case 'toBag': { const u = C.t / DUR.toBag; cur.lerpVectors(C.from, C.bagP, sm(u)); if (u >= 1) go('drop', C.bagP); break; }
+    case 'drop': {
+      const u = C.t / DUR.drop; cur.copy(C.bagP); cur.y -= 0.13 * sm(u);
+      if (u >= 1) { const o = C.held.o, n = C.k; o.position.set(C.bag.position.x - 0.1 + (n % 3) * 0.1, C.bag.position.y + 0.02 + Math.floor(n / 3) * 0.06, C.bag.position.z - 0.05 + (n % 2) * 0.09); o.rotation.y = (n * 2.1) % 6.28; C.held = null; C.k++; go('back', cur); }
+      break;
+    }
+    case 'back': { const u = C.t / DUR.back; cur.lerpVectors(C.from, c.rest[0], sm(u)); if (u >= 1) go(C.k < C.items.length ? 'reach' : 'type', c.rest[0]); break; }
+    case 'type': {   // 자판을 양손으로 번갈아 두드려요
+      const K = new THREE.Vector3(x + 0.85, 1.21, LZ0 + 2.28), tap = Math.sin(C.t * 15), n = Math.floor(C.t * 7.5), lat = new THREE.Vector3(-Math.cos(c.yaw) * 0.085, 0, Math.sin(c.yaw) * 0.085);
+      cur.copy(K).add(lat); cur.y += tap > 0 ? 0 : 0.035; two = K.clone().sub(lat); two.y += tap > 0 ? 0.035 : 0;
+      if (n !== C.typed) { C.typed = n; beep(900 + (n % 4) * 90, 0.03); }
+      if (C.t >= DUR.type) { C.paper = new THREE.Group(); const pm = new THREE.MeshBasicMaterial({ map: receiptTex(C.items.map((i) => i.b), C.total) }), pg = new THREE.PlaneGeometry(0.09, 0.225), pl = new THREE.Mesh(pg, pm), pl2 = new THREE.Mesh(pg, pm); pl2.rotation.y = Math.PI; pl2.position.z = -0.001; C.paper.add(pl, pl2); scene.add(C.paper); go('print', cur); }   // 영수증은 앞뒤 어느 쪽에서 봐도 글씨가 바로 보여요
+      break;
+    }
+    case 'print': {   // 프린터에서 영수증이 올라와요
+      const u = Math.min(1, C.t / DUR.print), py = c.printer.position;
+      C.paper.position.set(py.x, py.y + 0.088 - 0.1125 + 0.15 * sm(u) + 0.02, py.z); cur.lerpVectors(C.from, c.rest[0], sm(Math.min(1, C.t / 0.5)));
+      if (Math.floor(C.t * 11) % 2 === 0 && Math.floor(C.t * 11) !== C.typed) { C.typed = Math.floor(C.t * 11); beep(300, 0.04); }
+      if (u >= 1 && !C.paid) { C.paid = true; payNow(C.items.map((i) => i.b), C.total); go('hold', cur); }
+      break;
+    }
+    case 'hold': { cur.copy(c.rest[0]); if (C.t >= DUR.hold) { endChk(); return; } break; }
+  }
+  // 줄 서 있는 물건들이 한 칸씩 앞으로 와요
+  C.items.forEach((i, j) => { if (j >= C.k && i !== C.held) { const tz = PPZ - (j - C.k) * 0.27; i.o.position.z += (tz - i.o.position.z) * Math.min(1, dt * 10); } });
+  if (C.held) C.held.o.position.set(cur.x, cur.y - C.held.top - 0.02, cur.z);
+  poseCashier(c, cur, two || c.rest[1], dt, false, !!two);   // 몸을 돌리고 숙여서 손이 닿게 하고, 팔은 몸을 뚫지 않는 자리로
+  if (C.flashT > 0) { C.flashT -= dt; if (C.flashT <= 0) flashM.visible = false; }
+}
+function checkout() {
+  if (CHK.active) { toast('점원이 계산하고 있어요', 1000); return; }
+  if (!BASKET.length) { toast('장바구니가 비어 있어요'); return; }
+  const total = hud(); if (total > money) { toast('돈이 부족해요 (' + won(total - money) + ' 모자라요)', 2200); beep(180, 0.2); return; }
+  const li = SHOT && Q.get('lane') ? +Q.get('lane') : nearestLane(); if (li < 0) return;
+  const items = BASKET.slice(); BASKET.length = 0; clearVis(); hud(); startChk(li, items, total);
+}
 addEventListener('keydown', (e) => {
   if (e.repeat) return; if (!locked && !SHOT) return;
+  if (LIFE.dead) return;
+  if (e.code === 'KeyE' || e.code === 'KeyQ') { const nw = performance.now(); if (nw < actAt) return; actAt = nw + 300 / LIFE.taskMul; }   // 피곤하면 손이 느려져요
   if (e.code === 'KeyE') { const t = pickItem(); if (t) take(t); else if (nearCheckout()) checkout(); }
   if (e.code === 'KeyQ') putBack();
 });
@@ -451,7 +696,8 @@ function shopTick() {
   if (t) { hl.visible = true; hl.position.copy(t.c); hl.scale.setScalar(t.r + 0.02); p = 'E  담기 · ' + ID2ITEM[t.id].name + ' ' + won(ID2ITEM[t.id].price) + (BASKET.length >= MAXB ? ' (장바구니 가득 참)' : ''); }
   else {
     hl.visible = false;
-    if (nearCheckout()) p = BASKET.length ? 'E  계산하기 · 합계 ' + won(hud()) : '계산대예요 · 물건을 담아서 오세요';
+    if (CHK.active && nearCheckout()) p = '점원이 계산하고 있어요…';
+    else if (nearCheckout()) p = BASKET.length ? 'E  계산하기 · 합계 ' + won(hud()) : '계산대예요 · 물건을 담아서 오세요';
     else if (BASKET.length && aimSurface()) p = 'Q  여기에 놓기 · ' + ID2ITEM[BASKET[BASKET.length - 1].id].name;
   }
   if (p !== promptTxt) { promptTxt = p; $('prompt').textContent = p; $('prompt').style.display = p ? 'block' : 'none'; }
@@ -460,7 +706,85 @@ function shopTick() {
   while (restockQ.length && restockQ[0].t < now) { const q = restockQ.shift(); setSpot(q.id, q.i, true); }   // 2분 뒤 산 자리는 다시 채워져요
 }
 hud();
-if (SHOT && Q.get('bk')) { const ids = Object.keys(STORE); for (let n = 0; n < +Q.get('bk'); n++) { const id = ids[(n * 5 + 1) % ids.length]; const i = Math.floor(STORE[id].arr.length / 2) + n; take({ id, i }); } if (Q.get('pay')) { money = 50000; checkout(); } if (Q.get('put')) setTimeout(() => { putBack(); document.documentElement.setAttribute('data-loose', String(LOOSE.length)); document.documentElement.setAttribute('data-bk', String(BASKET.length)); }, 1500); }
+if (SHOT && Q.get('bk')) { const ids = Object.keys(STORE); for (let n = 0; n < +Q.get('bk'); n++) { const id = ids[(n * 5 + 1) % ids.length]; const i = Math.floor(STORE[id].arr.length / 2) + n; take({ id, i }); } if (Q.get('pay')) { money = 50000; checkout(); if (Q.get('adv')) { for (let i = 0, n = Math.round(+Q.get('adv') * 60); i < n; i++) chkTick(1 / 60); } } if (Q.get('put')) setTimeout(() => { putBack(); document.documentElement.setAttribute('data-loose', String(LOOSE.length)); document.documentElement.setAttribute('data-bk', String(BASKET.length)); }, 1500); }
+
+// ---------- 하루 · 배고픔 · 피곤 ----------
+const DAYLEN = parseFloat(Q.get('daylen')) || 600;   // 게임 속 하루 = 실제 10분
+const LIFE = { abs: 8, day: 1, hunger: 80, hp: 100, meals: 0, streak: 0, dead: false, deadT: 0, eating: null, speedMul: 1, taskMul: 1, work: 0, hudT: 0, skyT: 0 };
+if (SHOT) { if (Q.get('streak')) LIFE.streak = +Q.get('streak'); if (Q.get('hunger')) LIFE.hunger = +Q.get('hunger'); if (Q.get('hour')) LIFE.abs = +Q.get('hour'); }
+const MEAL_NEED = 2, SPEEDS = [1, 0.92, 0.84, 0.7], VIGS = [0, 0.32, 0.68, 0.88];   // 끼니 모자란 날이 1·2·3일 이어질 때의 느려짐 / 테두리 어두움
+let actAt = 0;
+const hourOf = () => ((LIFE.abs % 24) + 24) % 24;
+const clockTxt = () => { const h = hourOf(), hh = Math.floor(h), mm = Math.floor((h - hh) * 60); return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'); };
+const DAY_BG = new THREE.Color('#d6e5f3'), NIGHT_BG = new THREE.Color('#0a1226'), _col = new THREE.Color();
+function applySky() {
+  const a = (hourOf() - 6) / 12 * Math.PI, s = Math.sin(a), day = Math.max(0, Math.min(1, s * 1.7 + 0.2));
+  scene.background.copy(NIGHT_BG).lerp(DAY_BG, day); scene.fog.color.copy(scene.background);
+  hemi.intensity = 0.2 + 0.4 * day; sun.intensity = 0.04 + 0.52 * day;
+  sun.color.set('#ffb36e').lerp(_col.set('#fff1d8'), Math.min(1, Math.max(0, s) * 2)); sun.position.set(-60 * Math.cos(a), 25 + 55 * Math.max(0, s), 45);
+  MART_LIGHTS.forEach((l) => { l.intensity = 0.2 + 0.5 * (1 - day); });   // 밤에는 마트 안 조명이 더 밝아져요
+}
+function startEat(n) {
+  if (LIFE.dead || LIFE.eating) return;
+  const id = Object.keys(FOOD).find((k) => FOOD[k].key === n); if (!id) return;
+  if (!(BAG[id] > 0)) { toast(ID2ITEM[id].name + '이(가) 없어요 · 마트에서 사 오세요', 1600); return; }
+  if (LIFE.hunger >= 95) { toast('배가 불러요', 1200); return; }
+  LIFE.eating = { id, t: 0, dur: 1.6 }; $('eatbar').style.display = 'block'; $('eatbar').firstElementChild.textContent = ID2ITEM[id].name + ' 먹는 중…';
+}
+function finishEat() {
+  const e = LIFE.eating, f = FOOD[e.id]; LIFE.eating = null; $('eatbar').style.display = 'none';
+  BAG[e.id]--; if (!BAG[e.id]) delete BAG[e.id];
+  LIFE.hunger = Math.min(100, LIFE.hunger + f.h); LIFE.meals += f.m; hud(); lifeHud(); beep(520, 0.12);
+  toast(ID2ITEM[e.id].name + ' 먹었어요 · 배고픔 +' + f.h + (f.m >= 1 ? ' · 한 끼 먹었어요' : f.m > 0 ? ' · 간식이에요' : ''), 1800);
+}
+function die() { LIFE.dead = true; LIFE.deadT = 6; LIFE.eating = null; $('eatbar').style.display = 'none'; $('dead').style.display = 'flex'; }
+function respawn() {
+  const fee = Math.min(money, 5000); money -= fee;
+  Object.assign(LIFE, { dead: false, hp: 50, hunger: 45, streak: 0, meals: 0 }); Object.assign(P, { x: 7, z: 46, yaw: -0.22, pitch: -0.03 });
+  $('dead').style.display = 'none'; hud(); lifeHud(); toast('병원에서 깨어났어요 · 병원비 ' + won(fee), 3000);
+}
+function lifeTick(dt) {
+  const L = LIFE;
+  if (L.dead) { L.deadT -= dt; if (L.deadT <= 0) respawn(); return; }
+  L.abs += dt / DAYLEN * 24;
+  const idx = Math.floor((L.abs - 6) / 24) + 1;   // 아침 6시에 새 날이 시작돼요
+  while (idx > L.day) { const failed = L.meals < MEAL_NEED; L.streak = failed ? L.streak + 1 : 0; L.meals = 0; L.day++; toast(L.day + '일차 아침이에요' + (failed ? ' · 어제 끼니가 모자라 몸이 무거워요' : ''), 3200); }
+  const lv = Math.min(3, L.streak); L.speedMul = SPEEDS[lv]; L.taskMul = SPEEDS[lv];
+  const moving = locked && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD), running = moving && (keys.ShiftLeft || keys.ShiftRight);
+  const hard = 1 + (running ? 1.5 : 0) + L.work;   // 힘든 일(지금은 달리기)을 하면 더 빨리 줄어요
+  L.hunger = Math.max(0, L.hunger - dt / DAYLEN * 30 * hard * (lv >= 3 ? 1.8 : 1));   // 하루에 30쯤 줄어요 → 굶으면 3일쯤에 바닥
+  if (L.hunger <= 0) { L.hp -= dt * 240 / DAYLEN; if (L.hp <= 0) { L.hp = 0; die(); return; } }   // 배고픔이 바닥나면 체력이 깎여요
+  else if (L.hunger > 50 && L.hp < 100) L.hp = Math.min(100, L.hp + dt * 60 / DAYLEN);
+  if (L.eating) { L.eating.t += dt * L.taskMul; if (L.eating.t >= L.eating.dur) finishEat(); else $('eatbar').lastElementChild.firstElementChild.style.width = (L.eating.t / L.eating.dur * 100) + '%'; }
+  L.skyT -= dt; if (L.skyT <= 0) { L.skyT = 0.4; applySky(); }
+  L.hudT -= dt; if (L.hudT <= 0) { L.hudT = 0.25; lifeHud(); }
+}
+function lifeHud() {
+  const L = LIFE, lv = Math.min(3, L.streak), h = hourOf();
+  const bar = (name, v, col) => '<div class="lbar"><i style="width:' + Math.max(0, v) + '%;background:' + col + '"></i><span>' + name + ' ' + Math.round(v) + '</span></div>';
+  const msg = ['', '😴 피곤해요 · 어제 끼니가 모자랐어요', '😵 많이 피곤해요 · 이틀째 끼니가 모자라요', '🥴 쓰러질 것 같아요 · 배고픔이 더 빨리 닳아요'][lv];
+  const hu = L.hunger <= 0 ? '🚨 굶주려서 체력이 깎여요!' : L.hunger < 10 ? '배가 너무 고파요!' : L.hunger < 25 ? '배가 고파요' : '';
+  $('life').innerHTML = '<div class="row"><b>' + L.day + '일차 ' + clockTxt() + '</b><span>' + (h >= 6 && h < 18 ? '☀️' : '🌙') + '</span></div>' + bar('❤️ 체력', L.hp, '#e5534b') + bar('🍚 배고픔', L.hunger, L.hunger < 25 ? '#e0a030' : '#58b368') +
+    '<div class="row"><span>오늘 먹은 끼니</span><b>' + (Math.round(L.meals * 100) / 100) + ' / ' + MEAL_NEED + '</b></div>' + (msg ? '<div class="warn">' + msg + '</div>' : '') + (hu ? '<div class="warn">' + hu + '</div>' : '');
+  $('vig').style.opacity = String(Math.min(0.95, VIGS[lv] + (L.hunger < 10 ? 0.1 : 0)));
+}
+addEventListener('keydown', (e) => {
+  if (e.repeat || (!locked && !SHOT)) return;
+  if (/^Digit[1-7]$/.test(e.code)) startEat(+e.code.slice(5));
+  if (e.code === 'KeyT') { LIFE.abs += 2; applySky(); lifeHud(); toast('시간이 2시간 흘렀어요 (시험용)', 1200); }
+});
+if (SHOT) $('vig').style.transition = 'none';   // 시험 사진에서는 어두워지는 효과가 바로 보이게
+applySky(); lifeHud();
+// 시험용: ?eat=bento 처럼 주면 그 음식을 1개 사 둔 상태에서 먹는 과정을 2.5초 돌려서 결과를 숫자로 남겨요
+if (SHOT && Q.get('eat')) {
+  const id = Q.get('eat'); BAG[id] = 1; hud(); const h0 = LIFE.hunger; startEat(FOOD[id].key); for (let i = 0; i < 150; i++) lifeTick(1 / 60);
+  const r = document.documentElement; r.setAttribute('data-hunger', h0.toFixed(1) + '->' + LIFE.hunger.toFixed(1)); r.setAttribute('data-meals', String(LIFE.meals)); r.setAttribute('data-bag', JSON.stringify(BAG));
+}
+if (SHOT && Q.get('day')) {   // 시험용: ?day=3 → 끼니 없이 N일을 보내는 동안 상태 변화를 숫자로 남겨요
+  const n = +Q.get('day'); let trace = '';
+  for (let i = 0, steps = Math.round(n * DAYLEN * 4); i < steps; i++) { lifeTick(0.25); if (i % Math.round(DAYLEN * 4 / 2) === 0 || LIFE.dead) trace += LIFE.day + '일차 ' + clockTxt() + ' 배고픔' + LIFE.hunger.toFixed(0) + ' 체력' + LIFE.hp.toFixed(0) + ' 연속' + LIFE.streak + (LIFE.dead ? ' 사망' : '') + ' | '; if (LIFE.dead) break; }
+  document.documentElement.setAttribute('data-trace2', trace);
+}
 
 // ---------- 물건 전시대 (마트 앞 오른쪽 마당) ----------
 if (window.GOODS) {
@@ -468,7 +792,7 @@ if (window.GOODS) {
   rows.forEach((list, r) => {
     const cx = 15, z = zs[r], len = list.length * 1.15 + 0.4, top = 0.12 + 0.9;
     box(len, 0.9, 1.0, mWhite, cx, 0.12 + 0.45, z); box(len + 0.1, 0.06, 1.1, mGreen, cx, top + 0.03, z); box(len, 0.1, 1.02, mGreen, cx, 0.17, z);
-    solid(cx, z, len / 2 + 0.1, 0.6);
+    solid(cx, z, len / 2 + 0.1, 0.6, 1.02);
     list.forEach((it, i) => {
       const x = cx - len / 2 + 0.2 + 0.575 + i * 1.15;
       const g = it.build(); g.scale.setScalar((it.scale || 1) * 2); g.position.set(x, top + 0.06, z); scene.add(g);   // 전시대에서는 잘 보이게 2배로 키워 올렸어요 (모델 크기는 그대로)
@@ -479,10 +803,8 @@ if (window.GOODS) {
 }
 
 // ---------- 조작 ----------
-const P = { x: 7, z: 46, yaw: -0.22, pitch: -0.03, vy: 0 };
-const keys = {};
-let locked = false;
-addEventListener('keydown', (e) => { keys[e.code] = true; });
+const P = { x: 7, z: 46, yaw: -0.22, pitch: -0.03, fy: 0, vy: 0, grounded: true };   // fy: 발 높이 (점프하면 올라가요)
+addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'Space') e.preventDefault(); if (e.code === 'KeyV' && !e.repeat && (locked || SHOT)) VIEW3 = !VIEW3; });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 const helpEl = document.getElementById('help');
@@ -492,43 +814,100 @@ document.addEventListener('pointerlockchange', () => { locked = document.pointer
 addEventListener('mousemove', (e) => { if (!locked) return; P.yaw -= e.movementX * 0.0022; P.pitch = Math.max(-1.35, Math.min(1.35, P.pitch - e.movementY * 0.0022)); });
 
 const VIEWS = {
-  closed: [0, 1.7, 28, 0, 0.0], aimput: [-14, 1.7, 1.4, 0, -0.19], aim: [-14, 1.7, 2.2, -0.052, -0.12], aisleA: [-14, 1.7, 2.2, 0, -0.05], aisleB: [-14, 1.7, 2.2, Math.PI, -0.05], aisleC: [-14, 1.7, -4.3, 0, -0.05], rshelf: [14, 1.7, 2.2, 0, -0.05], rshelf2: [14, 1.7, 2.2, Math.PI, -0.05], wallseed: [20, 1.7, 3, -Math.PI / 2, -0.05], goods: [15, 1.7, 41, 0, -0.1], goodsw: [3, 2.2, 42, -0.55, -0.12], mid: [1.2, 1.8, 22.5, -0.08, 0.0], midin: [0.5, 1.8, 13, Math.PI, 0.0], lanes: [-17, 1.7, 15.5, 0, 0.0], spin: [24, 1.7, -3.5, 0, 0.0], leftwall: [-23.8, 1.7, 0, Math.PI / 2, 0.0], back: [0, 1.7, -2, Math.PI, 0.0], corner: [-33, 3.5, 27, -0.64, -0.12], roofc: [-36, 14, 28, -0.7, -0.38], outside: [0, 1.7, 44, 0, 0.0], high: [36, 17, 54, 0.6, -0.21], door: [0, 1.7, 24, 0, 0.0], inside: [0, 1.7, 13, 0, 0.02],
+  closed: [0, 1.7, 28, 0, 0.0], chk3: [-12.7, 1.75, 9.0, 2.18, -0.17], chk:[-12.2, 1.75, 8.3, 2.6, -0.2], chk2: [-16.6, 1.9, 13.9, -0.5, -0.3], aimput: [-14, 1.7, 1.4, 0, -0.19], aim: [-14, 1.7, 2.2, -0.052, -0.12], aisleA: [-14, 1.7, 2.2, 0, -0.05], aisleB: [-14, 1.7, 2.2, Math.PI, -0.05], aisleC: [-14, 1.7, -4.3, 0, -0.05], rshelf: [14, 1.7, 2.2, 0, -0.05], rshelf2: [14, 1.7, 2.2, Math.PI, -0.05], wallseed: [20, 1.7, 3, -Math.PI / 2, -0.05], goods: [15, 1.7, 41, 0, -0.1], goodsw: [3, 2.2, 42, -0.55, -0.12], mid: [1.2, 1.8, 22.5, -0.08, 0.0], midin: [0.5, 1.8, 13, Math.PI, 0.0], lanes: [-17, 1.7, 15.5, 0, 0.0], spin: [24, 1.7, -3.5, 0, 0.0], leftwall: [-23.8, 1.7, 0, Math.PI / 2, 0.0], back: [0, 1.7, -2, Math.PI, 0.0], corner: [-33, 3.5, 27, -0.64, -0.12], roofc: [-36, 14, 28, -0.7, -0.38], outside: [0, 1.7, 44, 0, 0.0], high: [36, 17, 54, 0.6, -0.21], door: [0, 1.7, 24, 0, 0.0], inside: [0, 1.7, 13, 0, 0.02],
   fridge: [-14, 1.7, -11.4, 0, 0.04], meat: [15, 1.7, -4, 0, 0.04], checkout: [-6, 1.7, 14, Math.PI / 2, 0.0], seeds: [14, 1.7, 3, -Math.PI / 2, 0.0], aisle: [-14, 1.7, 12, 0.0, 0.0], top: [0, 70, 20, 0, -1.5],
 };
 if (SHOT && VIEWS[Q.get('v')]) { const v = VIEWS[Q.get('v')]; P.x = v[0]; P.z = v[2]; P.yaw = v[3]; P.pitch = v[4]; P.y = v[1]; }
 
+const STEP = 0.35;   // 이 높이까지는 걸려 넘어지지 않고 그냥 올라서요
 function collide(o, r) {
+  const fy = o.fy || 0;
   for (let it = 0; it < 3; it++) for (const c of COL) {
-    if (!c.on) continue;
+    if (!c.on || c.top <= fy + STEP) continue;   // 발보다 낮은 물건은 밟고 지나가요 (점프하면 계산대나 전시대 위에도 올라가요)
     const cx = Math.max(c.x - c.hx, Math.min(o.x, c.x + c.hx)), cz = Math.max(c.z - c.hz, Math.min(o.z, c.z + c.hz)), dx = o.x - cx, dz = o.z - cz, d2 = dx * dx + dz * dz;
     if (d2 < r * r) { if (d2 > 1e-8) { const d = Math.sqrt(d2), k = (r - d) / d; o.x += dx * k; o.z += dz * k; } else o.z += r; }
   }
+}
+function groundAt(x, z, fy) {   // 발밑 높이: 마트 바닥 · 마당 · 올라설 수 있는 물건 위
+  let g = (Math.abs(x) < 27 && Math.abs(z) < 17) ? 0.03 : (Math.abs(x) < 24 && z > 18 && z < 39.05) ? 0.12 : 0;
+  for (const c of COL) { if (!c.on || c.top > fy + STEP || c.top > 20) continue; if (Math.abs(x - c.x) < c.hx && Math.abs(z - c.z) < c.hz && c.top > g) g = c.top; }
+  return g;
+}
+
+// ---------- 내 캐릭터 (3인칭 시점에서 보여요) ----------
+const AV = makePerson({});
+scene.add(AV.g); AV.g.visible = false; AV.phase = 0;
+{
+  const hand = new THREE.Group(); hand.position.set(0, -0.34, 0.02); AV.fore[1].add(hand);
+  const ab = new THREE.Group(); ab.position.set(0, -0.11, 0.1); ab.rotation.y = Math.PI / 2; ab.scale.setScalar(0.72 / PSC); hand.add(ab); buildBasket(ab); ab.add(avBskItems);
 }
 let openT = 0, want = 0, last = performance.now();
 const FREEZE = SHOT && (Q.get('v') === 'mid' || Q.get('v') === 'midin');   // 사진용: 문이 반쯤 열린 순간에 멈춰요
 if (SHOT && (Q.get('v') === 'door' || Q.get('v') === 'inside')) { openT = 1; want = 1; }   // 사진 찍을 때는 문을 열어 둬요
 if (FREEZE) { openT = 0.5; want = 0.5; }
-function loop(now) {
-  requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (locked) {
+function playerStep(dt) {   // 걷기 · 부딪히기 · 점프 · 중력 · 낮은 물건에 올라서기 · 착지 (화면 그리기와 따로 계산해요)
+  if (locked && !LIFE.dead) {
     const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
-    const sp = (keys.ShiftLeft || keys.ShiftRight ? 8 : 4.2) * dt, sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
+    const sp = (keys.ShiftLeft || keys.ShiftRight ? 8 : 4.2) * dt * LIFE.speedMul, sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
     let vx = -sy * f + cy * s, vz = -cy * f - sy * s; const l = Math.hypot(vx, vz) || 1;
     if (f || s) { P.x += vx / l * sp; P.z += vz / l * sp; }
     collide(P, 0.4);
   }
+  if (!LIFE.dead) {
+    let gnd = groundAt(P.x, P.z, P.fy);
+    if (P.grounded) { if (P.fy < gnd) P.fy = gnd; else if (P.fy > gnd + 0.001) P.grounded = false; }   // 낮은 턱은 바로 올라서고, 발밑이 없어지면 떨어져요
+    if (P.grounded && locked && keys.Space) { P.vy = 5.4; P.grounded = false; }                          // 점프 (약 1m)
+    if (!P.grounded) { P.vy -= 15 * dt; P.fy += P.vy * dt; gnd = groundAt(P.x, P.z, P.fy); if (P.fy <= gnd && P.vy <= 0) { P.fy = gnd; P.vy = 0; P.grounded = true; } }
+  }
+}
+// 시험용: 정해진 시간표대로 키를 누른 것처럼 playerStep을 직접 돌려서 결과를 숫자로 확인해요 (?sim=jump | counter | wall | planter | planterjump)
+if (SHOT && Q.get('sim')) {
+  const sim = Q.get('sim'), plan = { jump: [0, 5, 0, [['Space', 0.5, 0.7]]], counter: [-23, 6.5, Math.PI, [['KeyW', 0.3, 6], ['Space', 2.2, 2.5]]], wall: [-14, 9, Math.PI, [['KeyW', 0.3, 4], ['Space', 1.5, 1.7]]], planter: [12.6, 26.5, 0, [['KeyW', 0.3, 4]]], planterjump: [12.6, 26.5, 0, [['KeyW', 0.3, 6], ['Space', 1.2, 1.5]]] }[sim];
+  locked = true; Object.assign(P, { x: plan[0], z: plan[1], yaw: plan[2], pitch: 0, y: undefined, fy: 0, vy: 0, grounded: true });
+  let maxFy = 0, trace = '';
+  for (let i = 0, t = 0; i < 480; i++, t += 1 / 60) {
+    for (const k of ['KeyW', 'Space']) keys[k] = false;
+    for (const [k, a, b] of plan[3]) if (t >= a && t < b) keys[k] = true;
+    playerStep(1 / 60); maxFy = Math.max(maxFy, P.fy); if (i % 60 === 0) trace += t.toFixed(0) + 's:(' + P.x.toFixed(2) + ',' + P.z.toFixed(2) + ',h' + P.fy.toFixed(2) + ') ';
+  }
+  for (const k in keys) keys[k] = false; locked = false;
+  const r = document.documentElement; r.setAttribute('data-fy', P.fy.toFixed(2)); r.setAttribute('data-maxfy', maxFy.toFixed(2)); r.setAttribute('data-pos', P.x.toFixed(2) + ',' + P.z.toFixed(2)); r.setAttribute('data-ground', String(P.grounded)); r.setAttribute('data-trace', trace);
+}
+function loop(now) {
+  requestAnimationFrame(loop);
+  const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
+  playerStep(dt);
+  lifeTick(Math.min(raw, 5));   // 하루와 배고픔은 실제 시계로 흘러요 (화면이 느려도 같은 속도, 탭을 오래 떠나도 5초까지만)
   const dd = Math.hypot(P.x, P.z - (IZ + T / 2));
   if (!FREEZE) { if (dd < 6) want = 1; else if (dd > 8) want = 0; }   // 열리는 거리와 닫히는 거리를 다르게 해서 문 앞에서 덜컥거리지 않게
   openT += Math.sign(want - openT) * Math.min(Math.abs(want - openT), dt * 1.3);
   const ease = openT * openT * (3 - 2 * openT);   // 천천히 출발해서 천천히 멈춰요
   for (const d of doors) d.g.position.x = d.x0 + d.sx * 3.0 * ease;
   doorCol.on = ease < 0.6;
-  cam.position.set(P.x, P.y || 1.68, P.z); cam.rotation.set(P.pitch, P.yaw, 0); cam.updateMatrixWorld(true); shopTick();
+  // 카메라: 1인칭은 눈 위치, 3인칭은 캐릭터 뒤쪽 (벽이나 선반 속으로 들어가면 앞으로 당겨요)
+  const eyeY = (!VIEW3 && P.y !== undefined) ? P.y : P.fy + 1.62; HEAD.set(P.x, eyeY, P.z);
+  if (!VIEW3) cam.position.copy(HEAD);
+  else {
+    const cp = Math.cos(P.pitch), look = new THREE.Vector3(-Math.sin(P.yaw) * cp, Math.sin(P.pitch), -Math.cos(P.yaw) * cp), right = new THREE.Vector3(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
+    const hd = new THREE.Vector3(P.x, P.fy + 1.5, P.z), tgt = hd.clone().addScaledVector(look, -3.2).addScaledVector(right, 0.45).add(new THREE.Vector3(0, 0.3, 0));
+    let tt = 1; while (tt > 0.1 && camBlocked(hd, hd.clone().lerp(tgt, tt))) tt -= 0.06;
+    cam.position.copy(hd).lerp(tgt, tt); if (cam.position.y < 0.3) cam.position.y = 0.3;
+  }
+  cam.rotation.set(P.pitch, P.yaw, 0);
+  // 내 캐릭터: 3인칭일 때만 보여요. 걷는 속도만큼 팔다리가 움직이고, 점프하면 다리를 접어요
+  bsk.visible = !VIEW3; AV.g.visible = VIEW3 && !LIFE.dead;
+  if (AV.g.visible) {
+    const spd = Math.hypot(P.x - (AV.lx === undefined ? P.x : AV.lx), P.z - (AV.lz === undefined ? P.z : AV.lz)) / Math.max(dt, 1e-3); AV.lx = P.x; AV.lz = P.z;
+    AV.phase += dt * Math.min(spd, 9) * 1.5; const amp = P.grounded ? Math.min(0.85, spd * 0.16) : 0.0, sw = Math.sin(AV.phase) * amp;
+    AV.g.position.set(P.x, P.fy, P.z); AV.g.rotation.y = P.yaw + Math.PI;
+    if (P.grounded) { AV.legs[0].rotation.x = sw; AV.legs[1].rotation.x = -sw; AV.arms[0].rotation.x = -sw; AV.arms[1].rotation.x = -0.3 + sw * 0.1; AV.fore[0].rotation.x = -0.1 - Math.max(0, -sw) * 0.5; AV.fore[1].rotation.x = -0.9; }
+    else { AV.legs[0].rotation.x = -0.55; AV.legs[1].rotation.x = 0.35; AV.arms[0].rotation.x = -1.2; AV.arms[1].rotation.x = -0.6; AV.fore[0].rotation.x = -0.3; AV.fore[1].rotation.x = -0.9; }
+  } else { AV.lx = undefined; AV.lz = undefined; }
+  cam.updateMatrixWorld(true); shopTick(); chkTick(dt);
   ren.render(scene, cam);
 }
 requestAnimationFrame(loop);
-window.__mart = { P, COL, STORE, BASKET };
+document.documentElement.setAttribute('data-ready', '1'); document.documentElement.setAttribute('data-armpen', ARMSTAT.max.toFixed(4) + ' n=' + ARMSTAT.n);
 document.documentElement.setAttribute('data-ready', '1');
 addEventListener('error', (e) => { document.documentElement.setAttribute('data-err', String(e.message)); });
 </script>
