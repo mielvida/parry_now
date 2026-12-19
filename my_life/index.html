@@ -53,7 +53,7 @@ cam.rotation.order = 'YXZ';
 const ren = new THREE.WebGLRenderer({ antialias: true });
 ren.setPixelRatio(Math.min(devicePixelRatio, 2));
 ren.setSize(innerWidth, innerHeight);
-ren.shadowMap.enabled = true; ren.shadowMap.autoUpdate = false;   // 그림자는 매 프레임이 아니라 몇 프레임마다 한 번만 다시 그려요
+ren.shadowMap.enabled = !(SHOT && Q.has('lite')); ren.shadowMap.autoUpdate = false;   // lite는 사진 테스트용(그림자 끔)   // 그림자는 매 프레임이 아니라 몇 프레임마다 한 번만 다시 그려요
 ren.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(ren.domElement);
 addEventListener('resize', () => { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); ren.setSize(innerWidth, innerHeight); });
@@ -189,6 +189,7 @@ const mLamp = new THREE.MeshBasicMaterial({ color: '#fffdf2' });
 for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) { box(3.2, 0.06, 1.2, mLamp, -22.5 + i * 9, H - 0.04, -12 + j * 8, null, false); box(3.4, 0.04, 1.4, mFrame, -22.5 + i * 9, H - 0.02, -12 + j * 8, null, false); }
 const MART_LIGHTS = [];
 for (const x of [-18, -6, 6, 18]) for (const z of [-8, 8]) { const l = new THREE.PointLight('#fff1dc', 0.2, 30, 1); l.userData.k = 1; l.position.set(x, H - 1.6, z); scene.add(l); MART_LIGHTS.push(l); }
+if (SHOT && Q.has('lite')) { while (MART_LIGHTS.length > 4) scene.remove(MART_LIGHTS.pop()); }   // lite는 사진 테스트용(조명 4개)
 box(50, 0.6, 0.9, mMetal, 0, H - 0.5, -13.8); box(50, 0.5, 0.8, mMetal, 0, H - 0.45, 14.5); cyl(0.18, 0.18, 50, mFrame, 0, H - 0.9, -13.8, null, 10).rotation.z = Math.PI / 2;
 // 실내 벽 아래 몰딩
 box(2 * IX, 0.18, 0.1, mFrame, 0, 0.12, -IZ + 0.05); for (const sx of [-1, 1]) box(0.1, 0.18, 2 * IZ, mFrame, sx * (IX - 0.05), 0.12, 0);
@@ -262,6 +263,7 @@ function spinner(x, z) {
 }
 spinner(20, -7); spinner(23, -7);
 
+const CASHCFG = { dx: 0.95, dz: 1.3, key: [0.98, 2.2], bag: [0.3, 2.0] };   // 점원 자리 · 자판 · 봉투 자리 (계산대 x, z0 기준)
 // ---------- 계산대 4곳 ----------
 function lane(x, n) {
   const z0 = 10;
@@ -270,8 +272,8 @@ function lane(x, n) {
   box(0.7, 0.04, 0.5, M('#1d2a44', { roughness: 0.2, metalness: 0.4 }), x, 1.1, z0 + 1.1);
   // 계산원 책상: 벨트 끝에 딱 붙이고, 단말기는 그 위에 올려요
   box(2.0, 0.95, 0.9, mWhite, x + 0.6, 0.55, z0 + 2.25); box(2.02, 0.14, 0.88, mGreen, x + 0.6, 0.07, z0 + 2.25); box(2.1, 0.06, 0.88, mMetal, x + 0.6, 1.06, z0 + 2.3);
-  box(0.5, 0.08, 0.4, mDark, x + 0.85, 1.12, z0 + 2.35); box(0.05, 0.2, 0.05, mFrame, x + 0.85, 1.26, z0 + 2.45);
-  box(0.4, 0.28, 0.04, M('#1f2d3a', { emissive: '#4aa3c7', emissiveIntensity: 0.5 }), x + 0.85, 1.46, z0 + 2.45).rotation.x = -0.3;
+  box(0.5, 0.08, 0.4, mDark, x + CASHCFG.key[0], 1.12, z0 + CASHCFG.key[1] + 0.15); box(0.05, 0.2, 0.05, mFrame, x + CASHCFG.key[0], 1.26, z0 + CASHCFG.key[1] + 0.25);
+  box(0.4, 0.28, 0.04, M('#1f2d3a', { emissive: '#4aa3c7', emissiveIntensity: 0.5 }), x + CASHCFG.key[0], 1.46, z0 + CASHCFG.key[1] + 0.25).rotation.x = -0.3;
   cyl(0.22, 0.24, 0.05, mFrame, x + 0.2, 0.025, z0 + 3.2, null, 16); cyl(0.03, 0.03, 0.55, mFrame, x + 0.2, 0.32, z0 + 3.2, null, 8); cyl(0.24, 0.24, 0.08, mDark, x + 0.2, 0.64, z0 + 3.2, null, 16);   // 의자
   box(0.1, 0.9, 0.1, mMetal, x - 1.55, 0.45, z0 - 2.2); box(0.1, 0.9, 0.1, mMetal, x + 1.55, 0.45, z0 - 2.2);
   solid(x, z0, 0.75, 1.9, 1.19); solid(x + 0.6, z0 + 2.25, 1.0, 0.45, 1.09);
@@ -531,7 +533,7 @@ function mkLimb(r, mat) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r,
 function setLimb(m, a, b) { const d = new THREE.Vector3().subVectors(b, a), l = Math.max(d.length(), 1e-4); m.position.copy(a).add(b).multiplyScalar(0.5); m.scale.set(1, l, 1); m.quaternion.setFromUnitVectors(_up, d.divideScalar(l)); }
 // 팔: 어깨 → 팔꿈치 → 손. 팔꿈치는 팔이 몸통·머리·엉덩이·계산대를 뚫지 않는 자리로만 골라요 (팔꿈치를 어깨-손 축으로 돌려 가며 검사)
 const ARMSTAT = { max: 0, n: 0 };
-const ARM_A = 0.38, ARM_B = 0.42, _t = new THREE.Vector3();
+const ARM_A = 0.40, ARM_B = 0.44, _t = new THREE.Vector3();
 function armPen(c, ctx, p, rad) {   // 둥근 팔 조각(반지름 rad)이 몸이나 계산대 안으로 얼마나 들어갔는지 (0이면 안 닿아요)
   const r = rad / PSC; let pen = 0, d;
   _t.copy(p).applyMatrix4(ctx.invS);   // 몸통 좌표 (숙인 몸을 따라가요)
@@ -542,7 +544,7 @@ function armPen(c, ctx, p, rad) {   // 둥근 팔 조각(반지름 rad)이 몸�
   for (const o of c.obs) { const dd = Math.min(p.x - o.x0 + rad, o.x1 - p.x + rad, p.z - o.z0 + rad, o.z1 - p.z + rad, o.top + rad - p.y); if (dd > 0) pen = Math.max(pen, dd); }
   return pen;
 }
-function solveArmC(c, ctx, k, S, T, pole) {
+function solveArmOnce(c, ctx, k, S, T, pole) {
   const a = ARM_A, b = ARM_B, d = new THREE.Vector3().subVectors(T, S); let L = Math.max(d.length(), 1e-4); const dn = d.clone().divideScalar(L), maxL = a + b - 0.01;
   const H = L > maxL ? S.clone().addScaledVector(dn, maxL) : T.clone(); L = Math.min(L, maxL);
   const x = (a * a - b * b + L * L) / (2 * L), h = Math.sqrt(Math.max(0, a * a - x * x)), base = S.clone().addScaledVector(dn, x);
@@ -551,42 +553,58 @@ function solveArmC(c, ctx, k, S, T, pole) {
   const test = (phi) => {
     E.copy(base).addScaledVector(p, Math.cos(phi) * h).addScaledVector(q, Math.sin(phi) * h);
     let w = armPen(c, ctx, E, 0.06);
-    for (let i = 1; i <= 6; i++) w = Math.max(w, armPen(c, ctx, tmp.lerpVectors(S, E, i / 7), 0.06));
-    for (let i = 1; i <= 6; i++) w = Math.max(w, armPen(c, ctx, tmp.lerpVectors(E, H, i / 7 * 0.85), 0.05));
+    for (let i = 1; i <= 4; i++) w = Math.max(w, armPen(c, ctx, tmp.lerpVectors(S, E, i / 5), 0.06));
+    for (let i = 1; i <= 4; i++) w = Math.max(w, armPen(c, ctx, tmp.lerpVectors(E, H, i / 5 * 0.85), 0.05));
     return w;
   };
   let best = 0, bp = test(0);
   for (let i = 1; i <= 24 && bp > 0.004; i++) for (const sg of [1, -1]) { const ph = sg * i * 0.13, w = test(ph); if (w < bp) { bp = w; best = ph; } if (bp <= 0.004) break; }
   let ph = best;
   if (!ctx.snap) { const cur = c.phi[k], st = ctx.dt * 12, nx = cur + Math.max(-st, Math.min(st, best - cur)); if (Math.abs(best - cur) > 1e-4 && test(nx) <= 0.006) ph = nx; }   // 팔꿈치가 휙 튀지 않게 부드럽게 옮겨요
-  c.phi[k] = ph; const wf = test(ph); ARMSTAT.max = Math.max(ARMSTAT.max, wf); ARMSTAT.n++;
-  return { E: E.clone(), H };
+  c.phi[k] = ph; const wf = test(ph);
+  return { E: E.clone(), H, pen: wf };
 }
-function poseCashier(c, T0, T1, dt, snap, two) {   // 점원 몸(돌아서기 · 숙이기)과 두 팔을 한꺼번에 맞춰요
-  const g = c.p.g, sp = c.p.spine, V = () => new THREE.Vector3(), Ts = [T0, T1], S = [V(), V()], BASE = -Math.PI / 2, reach = ARM_A + ARM_B - 0.04;
-  const F = two ? V().addVectors(T0, T1).multiplyScalar(0.5) : T0, fx = F.x - c.cx, fz = F.z - c.cz;
+function solveArmC(c, ctx, k, S, T, pole, relaxed) {   // 팔꿈치로 못 피하면 손 자리를 몸 바깥쪽으로 조금씩 밀어서 다시 풀어요
+  const away = new THREE.Vector3(T.x - c.cx, 0, T.z - c.cz); if (away.lengthSq() > 1e-6) away.normalize();
+  let r = null;
+  for (let att = 0; att < (relaxed ? 1 : 8); att++) { r = solveArmOnce(c, ctx, k, S, att ? T.clone().addScaledVector(away, 0.035 * att) : T, pole); if (r.pen <= 0.006) break; }
+  ARMSTAT.max = Math.max(ARMSTAT.max, r.pen); ARMSTAT.n++;
+  return r;
+}
+function poseCashier(c, T0, T1, dt, snap) {   // 점원 몸(돌아서기 · 숙이기)과 두 팔을 한꺼번에 맞춰요. T0/T1이 null이면 그 손은 쉬는 중 (몸 옆으로 내려와요)
+  const g = c.p.g, sp = c.p.spine, V = () => new THREE.Vector3(), Ts = [T0, T1], act = [!!T0, !!T1], S = [V(), V()], BASE = -Math.PI / 2, reach = ARM_A + ARM_B - 0.04;
+  const F = act[0] && act[1] ? V().addVectors(T0, T1).multiplyScalar(0.5) : act[0] ? T0 : act[1] ? T1 : null;
   let yawT = BASE;
-  if (Math.hypot(fx, fz) > 0.25) { let df = Math.atan2(fx, fz) - BASE; df = ((df + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; yawT = BASE + Math.max(-1.3, Math.min(1.3, df)) * 0.7; }   // 일하는 쪽으로 몸을 돌려요
-  const yaw0 = c.yaw; c.yaw += (yawT - c.yaw) * (snap ? 1 : Math.min(1, dt * 9));
+  if (F && Math.hypot(F.x - c.cx, F.z - c.cz) > 0.25) { let df = Math.atan2(F.x - c.cx, F.z - c.cz) - BASE; df = ((df + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; yawT = BASE + Math.max(-0.2, Math.min(1.5, df * 0.95)); }   // 일하는 쪽으로 몸을 돌려요 (벨트 쪽으로는 조금만: 어깨가 계산대에 닿지 않게)
+  const yaw0 = c.yaw; c.yaw += (yawT - c.yaw) * (snap ? 1 : Math.min(1, dt * 20));
   if (!snap && dt > 0) {   // 발: 몸을 돌릴 때 발을 옮기고, 가만히 있을 때는 체중을 살짝 옮겨요
     const turn = Math.abs(c.yaw - yaw0) / dt, tl = Math.abs((c.tiltNow || 0) - (c.tiltPrev || 0)) / dt; c.tiltPrev = c.tiltNow || 0;
     c.stepT = (c.stepT || 0) + dt * (1.1 + Math.min(7, turn * 2.2 + tl * 3)); c.stepAmp = (c.stepAmp || 0) + (Math.min(0.5, turn * 0.22 + tl * 0.25) + 0.05 - (c.stepAmp || 0)) * Math.min(1, dt * 8);
-    const sw = Math.sin(c.stepT * 2.2) * c.stepAmp; const lim = (v) => Math.max(-0.14, Math.min(0.45, v)); c.p.legs[0].rotation.x = lim(sw); c.p.legs[1].rotation.x = lim(-sw);   // 앞으로는 조금만 (계산대에 발이 닿지 않게)
+    const sw = Math.sin(c.stepT * 2.2) * c.stepAmp, lim = (v) => Math.max(-0.14, Math.min(0.45, v)); c.p.legs[0].rotation.x = lim(sw); c.p.legs[1].rotation.x = lim(-sw);   // 앞으로는 조금만 (계산대에 발이 닿지 않게)
   }
   const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw); let tilt = 0;
-  for (; tilt < 0.8; tilt += 0.02) {   // 손이 닿을 때까지 가장 조금만 숙여요
+  for (; tilt < 0.8; tilt += 0.02) {   // 일하는 손이 닿을 때까지 가장 조금만 숙여요
     let ok = true;
-    for (let k = 0; k < 2; k++) { const X = (k ? 0.3 : -0.3) * PSC, Y = 0.585 * Math.cos(tilt) * PSC, Z = 0.585 * Math.sin(tilt) * PSC; S[k].set(c.cx + X * cs + Z * sn, 1.03 * PSC + Y, c.cz - X * sn + Z * cs); if (S[k].distanceTo(Ts[k]) > reach) ok = false; }
+    for (let k = 0; k < 2; k++) { if (!act[k]) continue; const X = (k ? 0.3 : -0.3) * PSC, Y = 0.585 * Math.cos(tilt) * PSC, Z = 0.585 * Math.sin(tilt) * PSC; S[k].set(c.cx + X * cs + Z * sn, 1.03 * PSC + Y, c.cz - X * sn + Z * cs); if (S[k].distanceTo(Ts[k]) > reach) ok = false; }
     if (ok) break;
   }
   tilt = Math.min(tilt, 0.8); c.tiltNow = tilt; g.rotation.y = c.yaw; sp.rotation.x = tilt; g.updateMatrixWorld(true);
   const ctx = { invS: new THREE.Matrix4().copy(sp.matrixWorld).invert(), invG: new THREE.Matrix4().copy(g.matrixWorld).invert(), dt, snap };
   for (let k = 0; k < 2; k++) {
     c.p.sh[k].getWorldPosition(S[k]);
+    if (act[k]) { c.hp[k].copy(Ts[k]); c.hl[k].copy(sp.worldToLocal(Ts[k].clone())); }   // 일하는 손의 자리를 몸 기준 좌표로도 기억해 둬요
+    else {   // 쉬는 손: 몸 앞쪽 아래(배 앞)로 부드럽게 내려와요 (몸을 가로지르지 않게). 계산대 위에 걸치면 윗면에 올려 둬요
+      const tl = V().set(k ? 0.3 : -0.3, 0.1, 0.4), td = sp.localToWorld(tl.clone());
+      for (const o of c.obs) if (td.x > o.x0 - 0.1 && td.x < o.x1 + 0.1 && td.z > o.z0 - 0.1 && td.z < o.z1 + 0.1 && td.y < o.top + 0.12) { td.y = o.top + 0.12; tl.copy(sp.worldToLocal(td.clone())); }
+      if (snap || !c.hpInit) c.hl[k].copy(tl); else { const d = V().subVectors(tl, c.hl[k]), l = d.length(), st = 5.0 * dt / PSC; if (l > st) d.multiplyScalar(st / l); c.hl[k].add(d); }   // 몸 기준으로 움직여서 몸이 돌아도 몸을 가로지르지 않아요
+      c.hp[k].copy(sp.localToWorld(c.hl[k].clone()));
+      Ts[k] = c.hp[k];
+    }
     const lx = k ? 0.6 : -0.6, lz = -0.45, pole = new THREE.Vector3(lx * cs + lz * sn, -1, -lx * sn + lz * cs);   // 팔꿈치는 몸 바깥 · 아래 · 뒤쪽으로
-    const r = solveArmC(c, ctx, k, S[k], Ts[k], pole), a = c.arms[k], P = r.E.clone().lerp(r.H, 0.8);
+    const r = solveArmC(c, ctx, k, S[k], Ts[k], pole, !act[k]), a = c.arms[k], P = r.E.clone().lerp(r.H, 0.8);
     setLimb(a.u, S[k], r.E); setLimb(a.f, r.E, P); setLimb(a.w, P, r.H); a.e.position.copy(r.E); a.h.position.copy(r.H);
   }
+  c.hpInit = true;
 }
 const LOOKS = [   // 계산원 네 명은 옷 · 모자 · 소품이 서로 달라요
   { shirt: '#3fae7a', over: '#f6f0dc', cap: '#2f9e5b', tag: '#2f9e5b', scarf: '#d23a3a', skin: '#d8b078', cheek: true },
@@ -594,18 +612,18 @@ const LOOKS = [   // 계산원 네 명은 옷 · 모자 · 소품이 서로 달�
   { shirt: '#b05a7a', over: '#f29aa8', cap: '#b05a7a', tag: '#b05a7a', scarf: '#f2c230', skin: '#e8c49a', cheek: true },
   { shirt: '#e07a2a', over: '#f2c230', cap: '#2f9e5b', tag: '#e07a2a', bun: '#2a2018', skin: '#a8744a' }];
 const CASH = LANES.map((x, i) => {
-  const cx = x + 0.88, cz = LZ0+ 1.35, p = makePerson(Object.assign({ arms: false }, LOOKS[i % LOOKS.length]));
+  const cx = x + CASHCFG.dx, cz = LZ0 + CASHCFG.dz, p = makePerson(Object.assign({ arms: false }, LOOKS[i % LOOKS.length]));
   p.g.position.set(cx, 0, cz); p.g.rotation.y = -Math.PI / 2; scene.add(p.g); solid(cx, cz, 0.3, 0.3, 1.8);
   const arms = [0, 1].map(() => ({ u: mkLimb(0.062, p.shirt), f: mkLimb(0.052, p.shirt), w: mkLimb(0.04, p.skin), h: new THREE.Mesh(new THREE.SphereGeometry(0.056, 14, 10), p.skin), e: new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 8), p.shirt) }));
   arms.forEach((a) => { a.h.castShadow = true; a.e.castShadow = true; scene.add(a.h, a.e); });
-  const c = { x, cx, cz, p, arms, yaw: -Math.PI / 2, phi: [0, 0], rest: [new THREE.Vector3(cx - 0.2, 1.15, cz - 0.3), new THREE.Vector3(cx - 0.2, 1.15, cz + 0.3)],
-    obs: [{ x0: x - 0.6, x1: x + 0.6, z0: LZ0 - 1.9, z1: LZ0 + 1.9, top: 1.19 }, { x0: x - 0.4, x1: x + 1.6, z0: LZ0 + 1.8, z1: LZ0 + 2.7, top: 1.09 }] };
-  poseCashier(c, c.rest[0], c.rest[1], 1, true);
+  const c = { x, cx, cz, p, arms, yaw: -Math.PI / 2, phi: [0, 0], hp: [new THREE.Vector3(), new THREE.Vector3()], hl: [new THREE.Vector3(), new THREE.Vector3()], rest: [new THREE.Vector3(cx - 0.2, 1.15, cz - 0.3), new THREE.Vector3(cx - 0.2, 1.15, cz + 0.3)],
+    obs: [{ x0: x - 0.6, x1: x + 0.6, z0: LZ0 - 1.85, z1: LZ0 + 1.85, top: 1.09 }, { x0: x + 0.44, x1: x + 0.56, z0: LZ0 - 1.8, z1: LZ0 + 0.8, top: 1.19 }, { x0: x - 0.4, x1: x + 1.6, z0: LZ0 + 1.8, z1: LZ0 + 2.7, top: 1.09 }] };   // 계산대 윗면 · 벨트 옆 난간 · 계산원 책상
+  poseCashier(c, null, null, 1, true);
   const prt = new THREE.Group(); prt.position.set(x + 0.35, 1.09, LZ0 + 2.3); scene.add(prt); box(0.16, 0.09, 0.13, M('#2b2f33', { roughness: 0.5 }), 0, 0.045, 0, prt); box(0.1, 0.012, 0.012, M('#0a0a0a'), 0, 0.092, 0, prt);   // 영수증 프린터
   c.printer = prt; return c;
 });
 const flashM = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.004, 0.022), new THREE.MeshBasicMaterial({ color: '#ff2a2a' })); flashM.visible = false; scene.add(flashM);
-const DUR = { reach: 0.22, grab: 0.06, toScan: 0.26, scan: 0.16, toBag: 0.26, drop: 0.08, back: 0.14, type: 1.5, print: 1.3, hold: 4.5 };
+const DUR = { regrab: 0.2, reach: 0.22, grab: 0.06, toScan: 0.26, scan: 0.16, toBag: 0.26, drop: 0.08, back: 0.14, type: 1.5, print: 1.3, hold: 4.5 };
 const sm = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
 function makeBag(cx, cz) {
   const g = new THREE.Group(), kraft = M('#b98a56', { roughness: 0.9 }), bw = 0.42, bd = 0.3, bh = 0.3; g.position.set(cx, 1.09, cz); scene.add(g);
@@ -614,9 +632,9 @@ function makeBag(cx, cz) {
 }
 function startChk(li, items, total) {
   const c = CASH[li], x = c.x;
-  Object.assign(CHK, { active: true, c, items: [], total, k: 0, phase: 'reach', t: 0, held: null, lines: [], from: c.rest[0].clone(), flashT: 0, typed: 0, paid: false, scanP: new THREE.Vector3(x, 1.3, SCZ), bagP: new THREE.Vector3(x + 0.55, 1.36, LZ0 + 1.97), paper: null });
+  Object.assign(CHK, { active: true, c, items: [], total, k: 0, phase: 'reach', t: 0, held: null, lines: [], from: c.hp[0].clone(), flashT: 0, typed: 0, paid: false, scanP: new THREE.Vector3(x, 1.3, SCZ), bagP: new THREE.Vector3(x + CASHCFG.bag[0], 1.36, LZ0 + CASHCFG.bag[1]), paper: null });
   items.forEach((b, i) => { const o = itemObject(b.id); o.position.set(x, 1.145, PPZ - i * 0.27); o.rotation.y = Math.PI; scene.add(o); CHK.items.push({ b, o, top: o.userData.top }); });
-  CHK.bag = makeBag(x + 0.55, LZ0 + 1.97);
+  CHK.bag = makeBag(x + CASHCFG.bag[0], LZ0 + CASHCFG.bag[1]);
   $('scan').style.display = 'block'; $('scan').innerHTML = '<h4>🧾 계산 중…</h4><div class="tot"><span>합계</span><span>0원</span></div>';
 }
 function scanLine(it) {
@@ -635,46 +653,51 @@ function receiptTex(items, total) {
 }
 function endChk() {
   const C = CHK; C.items.forEach((i) => scene.remove(i.o)); scene.remove(C.bag); if (C.paper) scene.remove(C.paper); flashM.visible = false; $('scan').style.display = 'none';
-  const c = C.c; poseCashier(c, c.rest[0], c.rest[1], 0, true); C.active = false;
+  const c = C.c; poseCashier(c, null, null, 0, true); C.active = false;
 }
 function chkTick(dt) {
   const C = CHK; if (!C.active) return;
-  const c = C.c, x = c.x, it = C.items[C.k], cur = new THREE.Vector3(), lean = new THREE.Vector3(); C.t += dt;
+  const c = C.c, x = c.x, it = C.items[C.k], cur = new THREE.Vector3(); C.t += dt;
   const go = (ph, from) => { C.phase = ph; C.t = 0; if (from) C.from.copy(from); };
-  const above = it ? new THREE.Vector3(x, 1.145 + it.top + 0.07, it.o.position.z) : c.rest[0];
-  let two = null;
+  const above = it ? new THREE.Vector3(x, 1.145 + it.top + 0.07, it.o.position.z) : c.hp[0];
+  let tg = [null, null], hold = true;   // 어느 손이 일하는지 (오른손: 집어서 찍기 / 왼손: 이어받아 봉투에 넣기)
   switch (C.phase) {
-    case 'reach': { const u = C.t / DUR.reach; cur.lerpVectors(C.from, above, sm(u)); if (u >= 1) go('grab', above); break; }
-    case 'grab': { cur.copy(above); cur.y -= 0.04 * sm(C.t / DUR.grab); if (C.t >= DUR.grab) { C.held = it; go('toScan', cur); } break; }
-    case 'toScan': { const u = C.t / DUR.toScan; cur.lerpVectors(C.from, C.scanP, sm(u)); if (u >= 1) { go('scan', C.scanP); scanLine(it); } break; }
-    case 'scan': { cur.copy(C.scanP); if (C.t >= DUR.scan) go('toBag', C.scanP); break; }
-    case 'toBag': { const u = C.t / DUR.toBag; cur.lerpVectors(C.from, C.bagP, sm(u)); if (u >= 1) go('drop', C.bagP); break; }
+    case 'reach': { const u = C.t / DUR.reach; cur.lerpVectors(C.from, above, sm(u)); tg[0] = cur; if (u >= 1) go('grab', above); break; }
+    case 'grab': { cur.copy(above); cur.y -= 0.04 * sm(C.t / DUR.grab); tg[0] = cur; if (C.t >= DUR.grab) { C.held = it; go('toScan', cur); } break; }
+    case 'toScan': { const u = C.t / DUR.toScan; cur.lerpVectors(C.from, C.scanP, sm(u)); tg[0] = cur; if (u >= 1) { go('scan', C.scanP); scanLine(it); } break; }
+    case 'scan': { cur.copy(C.scanP); tg[0] = cur; if (C.t >= DUR.scan) go('regrab', c.hp[1]); break; }
+    case 'regrab': {   // 오른손은 물러나고, 왼손이 스캐너 위의 물건을 이어받아요
+      const u = C.t / DUR.regrab; cur.lerpVectors(C.from, C.scanP, sm(u)); tg[1] = cur; hold = false;
+      C.held.o.position.set(C.scanP.x, C.scanP.y - C.held.top - 0.02, C.scanP.z);
+      if (u >= 1) go('toBag', C.scanP); break;
+    }
+    case 'toBag': { const u = C.t / DUR.toBag; cur.lerpVectors(C.from, C.bagP, sm(u)); tg[1] = cur; if (u >= 1) go('drop', C.bagP); break; }
     case 'drop': {
-      const u = C.t / DUR.drop; cur.copy(C.bagP); cur.y -= 0.13 * sm(u);
-      if (u >= 1) { const o = C.held.o, n = C.k; o.position.set(C.bag.position.x - 0.1 + (n % 3) * 0.1, C.bag.position.y + 0.02 + Math.floor(n / 3) * 0.06, C.bag.position.z - 0.05 + (n % 2) * 0.09); o.rotation.y = (n * 2.1) % 6.28; C.held = null; C.k++; go('back', cur); }
+      const u = C.t / DUR.drop; cur.copy(C.bagP); cur.y -= 0.13 * sm(u); tg[1] = cur;
+      if (u >= 1) { const o = C.held.o, n = C.k; o.position.set(C.bag.position.x - 0.1 + (n % 3) * 0.1, C.bag.position.y + 0.02 + Math.floor(n / 3) * 0.06, C.bag.position.z - 0.05 + (n % 2) * 0.09); o.rotation.y = (n * 2.1) % 6.28; C.held = null; C.k++; if (C.k < C.items.length) go('reach', c.hp[0]); else { C.from1 = c.hp[1].clone(); go('type', c.hp[0]); } }
       break;
     }
-    case 'back': { const u = C.t / DUR.back; cur.lerpVectors(C.from, c.rest[0], sm(u)); if (u >= 1) go(C.k < C.items.length ? 'reach' : 'type', c.rest[0]); break; }
     case 'type': {   // 자판을 양손으로 번갈아 두드려요
-      const K = new THREE.Vector3(x + 0.85, 1.21, LZ0 + 2.28), tap = Math.sin(C.t * 15), n = Math.floor(C.t * 7.5), lat = new THREE.Vector3(-Math.cos(c.yaw) * 0.085, 0, Math.sin(c.yaw) * 0.085);
-      cur.copy(K).add(lat); cur.y += tap > 0 ? 0 : 0.035; two = K.clone().sub(lat); two.y += tap > 0 ? 0.035 : 0;
+      const K = new THREE.Vector3(x + CASHCFG.key[0], 1.21, LZ0 + CASHCFG.key[1]), tap = Math.sin(C.t * 15), n = Math.floor(C.t * 7.5), lat = new THREE.Vector3(-Math.cos(c.yaw) * 0.085, 0, Math.sin(c.yaw) * 0.085), ez = sm((C.t - 0.15) / 0.3);
+      const a0 = K.clone().add(lat), a1 = K.clone().sub(lat); a0.y += tap > 0 ? 0 : 0.035; a1.y += tap > 0 ? 0.035 : 0;
+      tg[0] = new THREE.Vector3().lerpVectors(C.from, a0, ez); tg[1] = new THREE.Vector3().lerpVectors(C.from1, a1, ez);
       if (n !== C.typed) { C.typed = n; beep(900 + (n % 4) * 90, 0.03); }
-      if (C.t >= DUR.type) { C.paper = new THREE.Group(); const pm = new THREE.MeshBasicMaterial({ map: receiptTex(C.items.map((i) => i.b), C.total) }), pg = new THREE.PlaneGeometry(0.09, 0.225), pl = new THREE.Mesh(pg, pm), pl2 = new THREE.Mesh(pg, pm); pl2.rotation.y = Math.PI; pl2.position.z = -0.001; C.paper.add(pl, pl2); scene.add(C.paper); go('print', cur); }   // 영수증은 앞뒤 어느 쪽에서 봐도 글씨가 바로 보여요
+      if (C.t >= DUR.type) { C.paper = new THREE.Group(); const pm = new THREE.MeshBasicMaterial({ map: receiptTex(C.items.map((i) => i.b), C.total) }), pg = new THREE.PlaneGeometry(0.09, 0.225), pl = new THREE.Mesh(pg, pm), pl2 = new THREE.Mesh(pg, pm); pl2.rotation.y = Math.PI; pl2.position.z = -0.001; C.paper.add(pl, pl2); scene.add(C.paper); go('print'); }   // 영수증은 앞뒤 어느 쪽에서 봐도 글씨가 바로 보여요
       break;
     }
-    case 'print': {   // 프린터에서 영수증이 올라와요
+    case 'print': {   // 프린터에서 영수증이 올라와요 (손은 쉬어요)
       const u = Math.min(1, C.t / DUR.print), py = c.printer.position;
-      C.paper.position.set(py.x, py.y + 0.088 - 0.1125 + 0.15 * sm(u) + 0.02, py.z); cur.lerpVectors(C.from, c.rest[0], sm(Math.min(1, C.t / 0.5)));
+      C.paper.position.set(py.x, py.y + 0.088 - 0.1125 + 0.15 * sm(u) + 0.02, py.z);
       if (Math.floor(C.t * 11) % 2 === 0 && Math.floor(C.t * 11) !== C.typed) { C.typed = Math.floor(C.t * 11); beep(300, 0.04); }
-      if (u >= 1 && !C.paid) { C.paid = true; payNow(C.items.map((i) => i.b), C.total); go('hold', cur); }
+      if (u >= 1 && !C.paid) { C.paid = true; payNow(C.items.map((i) => i.b), C.total); go('hold'); }
       break;
     }
-    case 'hold': { cur.copy(c.rest[0]); if (C.t >= DUR.hold) { endChk(); return; } break; }
+    case 'hold': { if (C.t >= DUR.hold) { endChk(); return; } break; }
   }
   // 줄 서 있는 물건들이 한 칸씩 앞으로 와요
   C.items.forEach((i, j) => { if (j >= C.k && i !== C.held) { const tz = PPZ - (j - C.k) * 0.27; i.o.position.z += (tz - i.o.position.z) * Math.min(1, dt * 10); } });
-  if (C.held) C.held.o.position.set(cur.x, cur.y - C.held.top - 0.02, cur.z);
-  poseCashier(c, cur, two || c.rest[1], dt, false, !!two);   // 몸을 돌리고 숙여서 손이 닿게 하고, 팔은 몸을 뚫지 않는 자리로
+  if (C.held && hold) C.held.o.position.set(cur.x, cur.y - C.held.top - 0.02, cur.z);
+  poseCashier(c, tg[0], tg[1], dt, false);   // 몸을 돌리고 숙여서 손이 닿게 하고, 팔은 몸을 뚫지 않는 자리로
   if (C.flashT > 0) { C.flashT -= dt; if (C.flashT <= 0) flashM.visible = false; }
 }
 function checkout() {
@@ -706,7 +729,7 @@ function shopTick() {
   while (restockQ.length && restockQ[0].t < now) { const q = restockQ.shift(); setSpot(q.id, q.i, true); }   // 2분 뒤 산 자리는 다시 채워져요
 }
 hud();
-if (SHOT && Q.get('bk')) { const ids = Object.keys(STORE); for (let n = 0; n < +Q.get('bk'); n++) { const id = ids[(n * 5 + 1) % ids.length]; const i = Math.floor(STORE[id].arr.length / 2) + n; take({ id, i }); } if (Q.get('pay')) { money = 50000; checkout(); if (Q.get('adv')) { for (let i = 0, n = Math.round(+Q.get('adv') * 60); i < n; i++) chkTick(1 / 60); } } if (Q.get('put')) setTimeout(() => { putBack(); document.documentElement.setAttribute('data-loose', String(LOOSE.length)); document.documentElement.setAttribute('data-bk', String(BASKET.length)); }, 1500); }
+if (SHOT && Q.get('bk')) { const ids = Object.keys(STORE); for (let n = 0; n < +Q.get('bk'); n++) { const id = ids[(n * 5 + 1) % ids.length]; const i = Math.floor(STORE[id].arr.length / 2) + n; take({ id, i }); } if (Q.get('pay')) { money = 50000; checkout(); if (Q.get('adv')) { const t0 = performance.now(); let nn = 0; for (let i = 0, n = Math.round(+Q.get('adv') * 60); i < n; i++) { chkTick(1 / 60); nn++; } window.STEPMS = (performance.now() - t0) / Math.max(1, nn); } } if (Q.get('put')) setTimeout(() => { putBack(); document.documentElement.setAttribute('data-loose', String(LOOSE.length)); document.documentElement.setAttribute('data-bk', String(BASKET.length)); }, 1500); }
 
 // ---------- 하루 · 배고픔 · 피곤 ----------
 const DAYLEN = parseFloat(Q.get('daylen')) || 600;   // 게임 속 하루 = 실제 10분
@@ -910,7 +933,7 @@ function loop(now) {
   if (SHOT) { const r = document.documentElement; r.setAttribute('data-calls', String(ren.info.render.calls)); r.setAttribute('data-tris', String(ren.info.render.triangles)); }
 }
 requestAnimationFrame(loop);
-document.documentElement.setAttribute('data-ready', '1'); document.documentElement.setAttribute('data-armpen', ARMSTAT.max.toFixed(4) + ' n=' + ARMSTAT.n); if (SHOT && Q.get('pay')) { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:200px;top:300px;z-index:9;background:#000;color:#0f0;font:bold 26px monospace;padding:8px'; d.textContent = 'ARMPEN max=' + ARMSTAT.max.toFixed(4) + ' samples=' + ARMSTAT.n; document.body.appendChild(d); }
+document.documentElement.setAttribute('data-ready', '1'); document.documentElement.setAttribute('data-armpen', ARMSTAT.max.toFixed(4) + ' n=' + ARMSTAT.n); if (SHOT && Q.get('pay')) { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:200px;top:300px;z-index:9;background:#000;color:#0f0;font:bold 26px monospace;padding:8px'; d.textContent = 'ARMPEN max=' + ARMSTAT.max.toFixed(4) + ' samples=' + ARMSTAT.n + ' ms/step=' + (window.STEPMS || 0).toFixed(2); document.body.appendChild(d); }
 document.documentElement.setAttribute('data-ready', '1');
 addEventListener('error', (e) => { document.documentElement.setAttribute('data-err', String(e.message)); });
 </script>
