@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>평화마트 물건 전시장</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#e9eef4;font-family:'Malgun Gothic',sans-serif;user-select:none}
+canvas{display:block}
+#hint{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);background:#fffd;color:#2a3d50;padding:7px 16px;border-radius:14px;font-size:13px;white-space:nowrap}
+#title{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#2f9e5bee;color:#fff;padding:8px 22px;border-radius:14px;font-size:18px;font-weight:700}
+#info{position:fixed;left:18px;top:60px;background:#fffd;color:#223;padding:10px 16px;border-radius:14px;font-size:15px;line-height:1.7;display:none}
+</style>
+</head>
+<body>
+<div id="title">🛒 평화마트 물건 전시장</div>
+<div id="info"></div>
+<div id="hint">드래그: 돌려 보기 · 휠: 확대/축소 · 물건 클릭: 가까이 보기 · ← → : 다음 물건 · Esc: 전체 보기</div>
+<script src="three.min.js"></script>
+<script src="goods.js"></script>
+<script>
+'use strict';
+const Q = new URLSearchParams(location.search), SHOT = Q.has('f');
+if (SHOT) ['hint', 'title', 'info'].forEach((i) => { document.getElementById(i).style.display = 'none'; });
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#dde6ee'); scene.fog = new THREE.Fog('#dde6ee', 9, 26);
+const cam = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.02, 100);
+const ren = new THREE.WebGLRenderer({ antialias: true }); ren.setPixelRatio(Math.min(devicePixelRatio, 2)); ren.setSize(innerWidth, innerHeight);
+ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFSoftShadowMap; document.body.appendChild(ren.domElement);
+addEventListener('resize', () => { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); ren.setSize(innerWidth, innerHeight); });
+scene.add(new THREE.HemisphereLight('#f4f8ff', '#d4cfc4', 0.75));
+const sun = new THREE.DirectionalLight('#fff3de', 0.7); sun.position.set(-3, 6, 4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 }); sun.shadow.bias = -0.0004; scene.add(sun);
+const fill = new THREE.DirectionalLight('#dfe9ff', 0.3); fill.position.set(4, 3, -3); scene.add(fill);
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: '#f3f5f7', roughness: 0.95 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+const COLS = 4, GAP = 0.85, ITEMS = [], pick = [], PLAQ = [];
+const pedMat = new THREE.MeshStandardMaterial({ color: '#dbe8df', roughness: 0.6 });
+function plaque(text, sub) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 160; const x = c.getContext('2d');
+  x.fillStyle = '#2f9e5b'; x.beginPath(); x.moveTo(30, 0); x.lineTo(482, 0); x.quadraticCurveTo(512, 0, 512, 30); x.lineTo(512, 130); x.quadraticCurveTo(512, 160, 482, 160); x.lineTo(30, 160); x.quadraticCurveTo(0, 160, 0, 130); x.lineTo(0, 30); x.quadraticCurveTo(0, 0, 30, 0); x.fill();
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = 'bold 66px "Malgun Gothic",sans-serif'; x.fillText(text, 256, 64); x.font = '38px "Malgun Gothic",sans-serif'; x.globalAlpha = 0.92; x.fillText(sub, 256, 120);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: true, transparent: true })); s.scale.set(0.4, 0.125, 1); return s;
+}
+GOODS.list.forEach((it, i) => {
+  const col = i % COLS, row = Math.floor(i / COLS), x = (col - (COLS - 1) / 2) * GAP, z = (row - 1.5) * GAP;
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.33, 0.1, 48), pedMat); ped.position.set(x, 0.05, z); ped.castShadow = true; ped.receiveShadow = true; scene.add(ped);
+  let obj; try { obj = it.build(); } catch (e) { console.error(it.id, e); obj = new THREE.Group(); const bad = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshStandardMaterial({ color: '#ff3b3b' })); bad.position.y = 0.05; obj.add(bad); }
+  const holder = new THREE.Group(); holder.position.set(x, 0.1, z); obj.scale.setScalar(it.scale || 1); holder.add(obj); holder.rotation.y = 0.5; scene.add(holder);
+  const pl = plaque(it.name, it.price.toLocaleString('ko-KR') + '원'); pl.position.set(x, 0.09, z + 0.4); scene.add(pl); PLAQ.push(pl);
+  const box = new THREE.Box3().setFromObject(holder); const h = Math.max(0.1, box.max.y - 0.1);
+  ped.userData.idx = i; holder.traverse((m) => { if (m.isMesh) m.userData.idx = i; }); pick.push(ped, holder);
+  ITEMS.push({ x, z, holder, h, view: it.view || 0.5 });
+});
+
+// ---------- 카메라 ----------
+const C = { tx: 0, ty: 0.1, tz: 0, dist: 3.7, yaw: 0, pitch: 0.7 }, D = { tx: 0, ty: 0.1, tz: 0, dist: 3.7 };
+let focus = -1;
+function overview() { focus = -1; D.tx = 0; D.ty = 0.1; D.tz = 0; D.dist = 3.7; C.pitch = 0.7; PLAQ.forEach((p) => { p.visible = true; }); document.getElementById('info').style.display = 'none'; }
+function focusOn(i) {
+  i = (i + ITEMS.length) % ITEMS.length; focus = i; const it = ITEMS[i], g = GOODS.list[i]; PLAQ.forEach((p) => { p.visible = false; });   // 가까이 볼 때는 이름표를 숨겨요
+  D.tx = it.x; D.ty = 0.1 + it.h * 0.5; D.tz = it.z; D.dist = Math.max(0.35, it.view * 1.0);
+  const info = document.getElementById('info'); info.style.display = SHOT ? 'none' : 'block'; info.innerHTML = '<b style="font-size:20px">' + g.name + '</b><br>' + g.price.toLocaleString('ko-KR') + '원';
+}
+let down = null, moved = 0;
+ren.domElement.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; moved = 0; ren.domElement.setPointerCapture(e.pointerId); });
+ren.domElement.addEventListener('pointermove', (e) => { if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; moved += Math.abs(dx) + Math.abs(dy); down = { x: e.clientX, y: e.clientY }; C.yaw -= dx * 0.006; C.pitch = Math.max(0.05, Math.min(1.45, C.pitch + dy * 0.005)); });
+ren.domElement.addEventListener('pointerup', (e) => {
+  down = null; if (moved > 5) return;
+  const rc = new THREE.Raycaster(), v = new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); rc.setFromCamera(v, cam);
+  const hit = rc.intersectObjects(pick, true)[0]; if (hit && hit.object.userData.idx !== undefined) focusOn(hit.object.userData.idx); else overview();
+});
+addEventListener('wheel', (e) => { D.dist = Math.max(0.25, Math.min(9, D.dist * (1 + Math.sign(e.deltaY) * 0.1))); }, { passive: true });
+addEventListener('keydown', (e) => { if (e.code === 'Escape') overview(); if (e.code === 'ArrowRight') focusOn(focus + 1); if (e.code === 'ArrowLeft') focusOn(focus < 0 ? ITEMS.length - 1 : focus - 1); });
+
+if (SHOT) { const f = Q.get('f'); if (f === 'all') overview(); else focusOn(parseInt(f, 10)); Object.assign(C, D); C.yaw = parseFloat(Q.get('yaw') || '0.35'); C.pitch = focus >= 0 ? parseFloat(Q.get('pitch') || '0.38') : 0.7; }
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop); const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const k = SHOT ? 1 : Math.min(1, dt * 5);
+  for (const p of ['tx', 'ty', 'tz', 'dist']) C[p] += (D[p] - C[p]) * k;
+  ITEMS.forEach((it, i) => { if (!SHOT) it.holder.rotation.y += dt * (i === focus ? 0.5 : 0.2); });
+  const cp = Math.cos(C.pitch), sp = Math.sin(C.pitch);
+  cam.position.set(C.tx + Math.sin(C.yaw) * cp * C.dist, C.ty + sp * C.dist, C.tz + Math.cos(C.yaw) * cp * C.dist); cam.lookAt(C.tx, C.ty, C.tz);
+  ren.render(scene, cam);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
